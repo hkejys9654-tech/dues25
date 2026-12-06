@@ -80,7 +80,7 @@ input,select{font-family:inherit;color:var(--ink)}
 .fld input:focus{box-shadow:0 0 0 2px var(--p)}
 .fld input{height:50px;display:block;min-width:0;max-width:100%}
 .fld input[type=date]{-webkit-appearance:none;appearance:none;line-height:normal;text-align:center}
-.fld input[type=date]::-webkit-date-and-time-value{text-align:center;margin:0 auto}
+.fld input[type=date]::-webkit-date-and-time-value{text-align:center;width:100%;margin:0}
 .fld input[type=date]::-webkit-datetime-edit{display:inline-flex;justify-content:center;width:100%}
 .fld input[type=date]::-webkit-calendar-picker-indicator{opacity:.6}
 .memo{display:block;margin-top:3px;font-size:11px;color:#8A7FAA;font-weight:600;background:#F4EFFC;border-radius:8px;padding:3px 7px;white-space:normal}
@@ -373,7 +373,7 @@ function render() {
 function openSheet(html) {
   const sh = $('#sheet');
   sh.innerHTML = `<div class="grabzone" title="아래로 끌면 닫혀요"><div class="grab"></div></div><button class="xbtn" data-close aria-label="닫기">✕</button>${html}`;
-  sh.style.transform = ''; sh.style.transition = '';
+  sh.style.transform = ''; sh.style.transition = ''; sh.scrollTop = 0;
   $('#dim').classList.add('show'); sh.classList.add('show');
 }
 function closeSheet() { const sh = $('#sheet'); sh.style.transform = ''; sh.style.transition = ''; $('#dim').classList.remove('show'); sh.classList.remove('show'); }
@@ -441,8 +441,9 @@ function entrySheet(entry) {
     if ($('#payMemo')) payMemo = $('#payMemo').value;
     if ($('#eMemo')) e.memo = $('#eMemo').value;
   };
+  let firstDraw = true;
   const draw = () => {
-    const y = $('#sheet').scrollTop;
+    const y = firstDraw ? 0 : $('#sheet').scrollTop; firstDraw = false;
     let body = '';
     if (e.type === 'in' && !editing && inMode === 'pay') {
       const mon = (e.date || defDate()).slice(0, 7), done = paidSet(e.tab, mon);
