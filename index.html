@@ -36,7 +36,7 @@ input,select{font-family:inherit;color:var(--ink)}
 .month{display:flex;align-items:center;justify-content:center;gap:14px;margin:8px 0 4px}
 .month button{width:32px;height:32px;border-radius:11px;background:#fff;font-size:15.5px;font-weight:900;color:var(--p);box-shadow:0 3px 0 var(--line)}
 .month b{font-size:14.5px;font-weight:800;min-width:118px;text-align:center}
-.total{margin:6px 18px 10px;background:#fff;border-radius:22px;padding:9px 16px;box-shadow:0 6px 0 #E4DAF8}
+.total{margin:6px 18px 10px;background:#fff;border-radius:22px;padding:clamp(9px, calc((100vh - 700px) / 8), 18px) 16px;padding-block:clamp(9px, calc((100dvh - 700px) / 8), 18px);box-shadow:0 6px 0 #E4DAF8}
 .total .lb{font-size:10px;color:var(--sub);font-weight:700}.total b{font-size:26px;font-weight:900;letter-spacing:-.5px}
 .card{margin:0 18px 12px;border-radius:26px;padding:16px 18px;display:flex;align-items:center;gap:14px;width:calc(100% - 36px);text-align:left;transition:transform .12s}
 .card:active{transform:scale(.97)}
