@@ -238,6 +238,7 @@ async function copyText(txt) {
   try { await navigator.clipboard.writeText(txt); return true; }
   catch { try { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch { return false; } }
 }
+const byName = ms => [...ms].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 function nameOf(id) { return S.members.find(m => m.id === id)?.name; }
 function whoLabel(ids) {
   const names = (ids || []).map(nameOf).filter(Boolean);
@@ -330,7 +331,7 @@ function tabView() {
     ...S.entries.filter(e => e.tab === t.key && e.date.slice(0, 7) === ui.month).map(e => ({ kind: 'entry', date: e.date, e })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const groups = t.groups.map(g => {
-    const ms = S.members.filter(m => m.group === g); if (!ms.length) return '';
+    const ms = byName(S.members.filter(m => m.group === g)); if (!ms.length) return '';
     const n = ms.filter(m => ps[m.id]).length;
     return `<div class="grp">${t.groups.length > 1 ? `<div class="gh"><span>${g}</span><i>${n}/${ms.length}</i></div>` : ''}<div class="chips">
       ${ms.map(m => `<button class="chip ${ps[m.id] ? 'on' : ''}" style="--tc:${t.tc}" data-pay="${m.id}">${ps[m.id] ? '✓ ' : ''}${esc(m.name)}${ps[m.id] ? `<small class="cd">${md(ps[m.id].date)}</small>` : ''}</button>`).join('')}</div></div>`;
@@ -356,7 +357,7 @@ function rosterView() {
   return `${header()}<div class="fade">
   <div class="sec">구역 명단<small>${S.members.length}명</small></div>
   <div class="add"><input id="newName" placeholder="이름 추가" maxlength="10"><select id="newGroup">${GROUPS.map(g => `<option>${g}</option>`).join('')}</select><button data-act="addMember">추가</button></div>
-  ${GROUPS.map(g => { const ms = S.members.filter(m => m.group === g); return `
+  ${GROUPS.map(g => { const ms = byName(S.members.filter(m => m.group === g)); return `
     <div class="sec" style="padding-top:4px">${g}<small>${ms.length}명</small></div>
     <div class="box">${ms.map(m => `<div class="mrow"><div class="n">${esc(m.name)}</div>
       <select data-move="${m.id}">${GROUPS.map(x => `<option ${x === g ? 'selected' : ''}>${x}</option>`).join('')}</select>
@@ -430,7 +431,7 @@ function entrySheet(entry) {
   const payIds = new Set();
   let payAmt = '', payMemo = '', inMode = 'pay';
   e.memo = e.memo || '';
-  const picker = (list, sel, attr, disabledSet) => `<div class="who">${GROUPS.map(g => { const ms = list.filter(m => m.group === g); return ms.length ? `<div class="grp"><div class="gh"><span>${g}</span></div><div class="chips">${ms.map(m => {
+  const picker = (list, sel, attr, disabledSet) => `<div class="who">${GROUPS.map(g => { const ms = byName(list.filter(m => m.group === g)); return ms.length ? `<div class="grp"><div class="gh"><span>${g}</span></div><div class="chips">${ms.map(m => {
       if (disabledSet && disabledSet[m.id]) return `<span class="chip done">✓ ${esc(m.name)}<small class="cd">${md(disabledSet[m.id].date)}</small></span>`;
       return `<button class="chip ${sel.has(m.id) ? 'on' : ''}" ${attr}="${m.id}">${sel.has(m.id) ? '✓ ' : ''}${esc(m.name)}</button>`; }).join('')}</div></div>` : ''; }).join('')}</div>`;
   const keep = () => {
