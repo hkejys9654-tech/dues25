@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>25구역 회비장부</title>
 <meta name="theme-color" content="#F4EFFC">
 <link rel="manifest" href="./manifest.json">
@@ -83,7 +83,7 @@ input,select{font-family:inherit;color:var(--ink)}
 .fld input,.fld select{width:100%;border:0;background:#fff;border-radius:16px;padding:14px 15px;font-size:16px;font-weight:700;outline:none;box-shadow:0 3px 0 var(--line)}
 .fld input:focus{box-shadow:0 0 0 2px var(--p)}
 .fld input{height:50px;display:block;min-width:0;max-width:100%}
-.fld input[type=date]{-webkit-appearance:none;appearance:none;line-height:normal;text-align:center}
+.fld input[type=date]{-webkit-appearance:none;appearance:none;line-height:normal;text-align:center;font-size:14px}
 .fld input[type=date]::-webkit-date-and-time-value{text-align:center;width:100%;margin:0}
 .fld input[type=date]::-webkit-datetime-edit{display:inline-flex;justify-content:center;width:100%}
 .fld input[type=date]::-webkit-calendar-picker-indicator{opacity:.6}
@@ -430,7 +430,7 @@ function paySheet(id) {
 // ＋입력: 수입 = 회비 납부(이름 선택), 지출 = 내용·금액·구역원
 function entrySheet(entry) {
   const editing = !!entry;
-  const e = entry || { tab: ui.view === 'tab' ? ui.tab : 'gu', type: 'out', date: defDate(), title: '', amount: '', who: [] };
+  const e = entry || { tab: ui.view === 'tab' ? ui.tab : 'gu', type: 'in', date: defDate(), title: '', amount: '', who: [] };
   e.who = [...(e.who || [])];
   const payIds = new Set();
   let payAmt = '', payMemo = '', inMode = 'pay';
