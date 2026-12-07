@@ -67,7 +67,7 @@ input,select{font-family:inherit;color:var(--ink)}
 .pin{font-weight:900;color:var(--in);font-size:13px;white-space:nowrap}.pout{font-weight:900;color:var(--out);font-size:13px;white-space:nowrap}
 .empty{text-align:center;color:var(--sub);font-size:11.5px;font-weight:600;padding:22px 0 10px}
 .nav{position:fixed;left:50%;transform:translateX(-50%);width:calc(100% - 32px);max-width:488px;bottom:calc(10px + var(--safe-b));background:#fff;border-radius:24px;display:flex;justify-content:space-around;align-items:center;padding:8px 0;box-shadow:0 8px 24px rgba(120,100,190,.2);z-index:20}
-.nav button{font-size:10.5px;font-weight:800;color:#B3A9D3;padding:1px 14px}
+.nav button{font-size:10.5px;font-weight:800;color:#B3A9D3;padding:1px 8px;flex:1}
 .nav button.on{color:var(--p)}.nav i{display:block;font-style:normal;font-size:18px;height:32px;line-height:32px;margin:0 auto 1px}
 .nav .plus i{width:32px;height:32px;line-height:32px;border-radius:11px;background:var(--p);color:#fff;margin:0 auto 1px;font-size:18px}
 /* sheet */
@@ -110,6 +110,17 @@ input,select{font-family:inherit;color:var(--ink)}
 .setrow .two{display:flex;gap:8px}.setrow .two div{flex:1}
 .setrow label{font-size:10px;font-weight:800;color:var(--sub);display:block;margin-bottom:4px}
 .setrow input{width:100%;border:0;background:var(--bg);border-radius:12px;padding:11px 12px;font-size:15px;font-weight:700;outline:none}
+.acct{margin:0 18px 10px;border-radius:22px;padding:10px 14px 12px}
+.acct .top{display:flex;align-items:center;gap:9px;margin-bottom:8px}
+.acct .em{width:32px;height:32px;font-size:17px;border-radius:11px}
+.acct .nm{flex:1;font-size:15px;font-weight:800}
+.acct .ed{font-size:11.5px;font-weight:800;color:#7A6F9C;background:rgba(255,255,255,.7);padding:6px 11px;border-radius:10px}
+.acct .num{display:block;width:100%;text-align:left;background:rgba(255,255,255,.8);border-radius:14px;padding:10px 70px 10px 12px;position:relative}
+.acct .num b{display:block;font-size:15px;font-weight:900;letter-spacing:.2px;word-break:break-all}
+.acct .num small{display:block;font-size:11px;color:#7A6F9C;font-weight:700;margin-top:3px}
+.acct .num .cp{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:var(--p);color:#fff;font-size:12px;font-weight:900;padding:7px 11px;border-radius:10px}
+.acct .num:active{transform:scale(.98)}
+.acct .none{font-size:12px;color:#7A6F9C;font-weight:600;background:rgba(255,255,255,.55);border-radius:14px;padding:12px}
 .mrow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
 .mrow:last-child{border:0}
 .mrow .n{flex:1;font-weight:800;font-size:13.5px}
@@ -153,6 +164,7 @@ input,select{font-family:inherit;color:var(--ink)}
   <button data-nav="add" class="plus"><i>＋</i>입력</button>
   <button data-nav="roster"><i>👥</i>명단</button>
   <button data-nav="share"><i>📤</i>공유</button>
+  <button data-nav="acct"><i>🏦</i>계좌</button>
 </nav>
 <div class="dim" id="dim"></div>
 <div class="sheet" id="sheet"></div>
@@ -191,7 +203,7 @@ function freshState() {
     v: 2, district: DISTRICT, members,
     settings: Object.fromEntries(TABS.map(t => [t.key, { fee: 0, start: 0, groupFee: t.key === 'gu' ? { '은장회': 5000 } : {} }])),
     paid: Object.fromEntries(TABS.map(t => [t.key, {}])),
-    entries: [], updatedAtMs: 0,
+    entries: [], accounts: {}, updatedAtMs: 0,
   };
 }
 // 예전 형식(이름 체크 = true)을 날짜·금액이 있는 납부 기록으로 바꾼다
@@ -210,6 +222,7 @@ function migrate(st) {
       ids[id] = { date: mon + '-01', amt: gf || Number(st.settings[t.key].fee) || 0 };
     }
   })));
+  st.accounts ||= {};
   st.v = 2;
   return st;
 }
@@ -303,11 +316,11 @@ function setPaid(tab, id, date, amt, memo = '') {
 function unPaid(tab, id) { const set = paidSet(tab, ui.month); delete set[id]; }
 
 /* ================= 화면 ================= */
-function header() {
+function header(showMonth = true) {
   return `<div class="hdr"><img src="./icon-192.png" alt=""><div><h1>25구역 회비장부</h1>
   <small>총 ${S.members.length}명 · 이 폰에 저장</small></div>
   <button class="gear" data-act="settings" aria-label="설정">⚙️</button></div>
-  <div class="month"><button data-act="prev">‹</button><b>${monthLabel(ui.month)}</b><button data-act="next">›</button></div>`;
+  ${showMonth ? `<div class="month"><button data-act="prev">‹</button><b>${monthLabel(ui.month)}</b><button data-act="next">›</button></div>` : ''}`;
 }
 function homeView() {
   const sums = TABS.map(t => ({ t, s: summary(t.key, ui.month) }));
@@ -368,10 +381,48 @@ function rosterView() {
       <button class="x" data-del="${m.id}">✕</button></div>`).join('') || '<div class="empty">명단이 없어요</div>'}</div>`; }).join('')}
   </div>`;
 }
+function acctView() {
+  return `${header(false)}<div class="fade">
+  <div class="sec" style="padding-top:12px">회비 계좌<small>눌러서 바로 복사</small></div>
+  ${TABS.map(t => { const a = S.accounts[t.key];
+    return `<div class="acct" style="background:${t.bg}">
+      <div class="top"><div class="em">${t.emoji}</div><div class="nm">${t.name}</div>
+        <button class="ed" data-acedit="${t.key}">${a ? '수정' : '＋ 등록'}</button></div>
+      ${a ? `<button class="num" data-copy="${t.key}"><b>${esc(a.bank)} ${esc(a.num)}</b><small>예금주 ${esc(a.holder || '-')}</small><span class="cp">복사</span></button>`
+          : `<div class="none">아직 계좌가 없어요. ＋등록을 눌러 넣어주세요.</div>`}
+    </div>`; }).join('')}
+  <div class="hint">계좌는 이 폰에만 저장돼요. 복사한 뒤 카톡방에 붙여넣으면 돼요.</div>
+  </div>`;
+}
+function acctText(k) { const a = S.accounts[k]; return `${TAB[k].name} 계좌\n${a.bank} ${a.num}${a.holder ? ` (예금주 ${a.holder})` : ''}`; }
+function acctSheet(k) {
+  const t = TAB[k], a = S.accounts[k] || { bank: '', num: '', holder: '' };
+  openSheet(`<h2>${t.emoji} ${t.name} 계좌</h2>
+    <div class="fld"><label>은행</label><input id="aBank" value="${esc(a.bank)}" placeholder="예) 농협" maxlength="20"></div>
+    <div class="quick">${['농협', '국민', '신한', '우리', '하나', '광주은행', '카카오뱅크', '우체국'].map(q => `<button data-bank="${q}">${q}</button>`).join('')}</div>
+    <div class="fld"><label>계좌번호</label><input id="aNum" inputmode="tel" value="${esc(a.num)}" placeholder="예) 123-4567-8901-23" maxlength="30"></div>
+    <div class="fld"><label>예금주</label><input id="aHolder" value="${esc(a.holder)}" placeholder="예) 홍길동" maxlength="20"></div>
+    <button class="btn" data-act="aSave">저장하기</button>
+    ${S.accounts[k] ? '<button class="btn ghost" data-act="aDel">계좌 지우기</button>' : ''}`);
+  $('#sheet').onclick = async ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.bank) $('#aBank').value = b.dataset.bank;
+    if (b.dataset.act === 'aSave') {
+      const bank = $('#aBank').value.trim(), num = $('#aNum').value.trim(), holder = $('#aHolder').value.trim();
+      if (!bank) return toast('은행을 넣어주세요');
+      if (!/[0-9]/.test(num)) return toast('계좌번호를 넣어주세요');
+      S.accounts[k] = { bank, num, holder }; commit(); closeSheet(); render(); toast('계좌를 저장했어요');
+    }
+    if (b.dataset.act === 'aDel') {
+      if (!(await ask(`${t.name} 계좌를 지울까요?`, '지우기'))) return;
+      delete S.accounts[k]; commit(); closeSheet(); render(); toast('계좌를 지웠어요');
+    }
+  };
+}
 function render() {
-  $('#app').innerHTML = ui.view === 'home' ? homeView() : ui.view === 'tab' ? tabView() : rosterView();
+  $('#app').innerHTML = ui.view === 'home' ? homeView() : ui.view === 'tab' ? tabView() : ui.view === 'acct' ? acctView() : rosterView();
   document.querySelectorAll('#nav [data-nav]').forEach(b => b.classList.toggle('on',
-    b.dataset.nav === (ui.view === 'roster' ? 'roster' : ui.view === 'home' ? 'home' : '')));
+    b.dataset.nav === (['roster', 'home', 'acct'].includes(ui.view) ? ui.view : '')));
 }
 
 /* ================= 시트 ================= */
@@ -697,6 +748,8 @@ $('#app').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.open) { ui.view = 'tab'; ui.tab = b.dataset.open; render(); window.scrollTo(0, 0); }
   else if (b.dataset.pay) paySheet(b.dataset.pay);
+  else if (b.dataset.acedit) acctSheet(b.dataset.acedit);
+  else if (b.dataset.copy) toast((await copyText(acctText(b.dataset.copy))) ? `${TAB[b.dataset.copy].name} 계좌를 복사했어요` : '복사가 안 돼요');
   else if (b.dataset.edit) { const e = S.entries.find(x => x.id === b.dataset.edit); if (e) entrySheet({ ...e }); }
   else if (b.dataset.act === 'prev') { ui.month = shiftMonth(ui.month, -1); render(); }
   else if (b.dataset.act === 'next') { ui.month = shiftMonth(ui.month, 1); render(); }
@@ -722,7 +775,7 @@ $('#app').addEventListener('change', ev => {
 $('#nav').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
   const n = b.dataset.nav;
-  if (n === 'home' || n === 'roster') { ui.view = n; render(); window.scrollTo(0, 0); }
+  if (n === 'home' || n === 'roster' || n === 'acct') { ui.view = n; render(); window.scrollTo(0, 0); }
   if (n === 'add') entrySheet();
   if (n === 'share') shareSheet();
 });
