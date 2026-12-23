@@ -177,6 +177,16 @@ input,select{font-family:inherit;color:var(--ink)}
 .tsw i{width:44%;aspect-ratio:1;border-radius:50%;border:2.5px solid #fff;color:#fff;font-style:normal;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center}
 .two-sel{display:flex;gap:8px}.two-sel .fld{flex:1;min-width:0}
 .fld select{width:100%;border:0;background:#fff;border-radius:16px;padding:0 36px 0 14px;height:50px;font-size:15px;font-weight:700;outline:none;box-shadow:0 3px 0 var(--line);-webkit-appearance:none;appearance:none;font-family:inherit;color:var(--ink);background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);background-position:calc(100% - 20px) 22px,calc(100% - 15px) 22px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+.ddbtn{width:100%;height:50px;display:flex;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:0 14px 0 8px;box-shadow:0 3px 0 var(--line)}
+.ddbtn em{font-style:normal;color:var(--sub);font-size:13px}
+.sw{width:34px;height:34px;border-radius:11px;flex:none;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1px rgba(0,0,0,.07)}
+.sw i{width:15px;height:15px;border-radius:50%;border:2px solid #fff}
+.bar{flex:1;height:14px;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05)}
+.ddlist{background:#fff;border-radius:16px;padding:6px;margin:-4px 0 12px;box-shadow:0 3px 0 var(--line)}
+.ddgrp{font-size:11px;font-weight:800;color:var(--sub);padding:8px 8px 4px}
+.ddrow{width:100%;display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:12px}
+.ddrow.on{background:var(--soft)}
+.ddrow b{width:18px;color:var(--p);font-size:15px}
 .fade{animation:fade .22s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 </style>
@@ -292,21 +302,35 @@ function applyTheme(id) {
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = '#' + t.v[0];
 }
 function themeSheet() {
-  const cur = S.theme || 'lavender';
-  const grid = kind => `<div class="sec" style="padding:4px 4px 8px">${kind}</div><div class="tgrid">${THEMES.filter(t => t.kind === kind).map(t =>
-    `<button class="tsw ${t.id === cur ? 'on' : ''}" data-theme="${t.id}" aria-label="${t.name}" style="background:linear-gradient(135deg,#${t.v[0]} 0 50%,#${t.v[4]} 50% 100%)">
-      <i style="background:#${t.v[1]}">${t.id === cur ? '✓' : ''}</i></button>`).join('')}</div>`;
+  const saved = S.theme || 'lavender';
+  let pv = saved;
+  const T = id => THEMES.find(x => x.id === id) || THEMES[0];
+  const chip = t => `<span class="sw" style="background:linear-gradient(135deg,#${t.v[0]} 0 50%,#${t.v[4]} 50% 100%)"><i style="background:#${t.v[1]}"></i></span>`;
+  const rows = () => ['파스텔', '따뜻한 색'].map(kind => `<div class="ddgrp">${kind}</div>` + THEMES.filter(t => t.kind === kind).map(t =>
+    `<button class="ddrow ${t.id === pv ? 'on' : ''}" data-theme="${t.id}" aria-label="${t.name}">${chip(t)}<span class="bar" style="background:linear-gradient(90deg,#${t.v[0]},#${t.v[4]} 45%,#${t.v[10]} 75%,#${t.v[1]})"></span><b>${t.id === pv ? '✓' : ''}</b></button>`).join('')).join('');
   openSheet(`<h2>🎨 화면 꾸미기</h2>
     <div class="two-sel">
       <div class="fld"><label>글꼴</label><select id="selFont">${FONTS.map(f => `<option value="${f.id}" ${f.id === (S.font || 'pretendard') ? 'selected' : ''}>${f.name}</option>`).join('')}</select></div>
       <div class="fld"><label>글씨 크기</label><select id="selFz">${SIZES.map(z => `<option value="${z.id}" ${z.id === (S.fz || 'm') ? 'selected' : ''}>${z.name}</option>`).join('')}</select></div>
     </div>
-    ${grid('파스텔')}${grid('따뜻한 색')}`);
+    <div class="fld"><label>색</label><button class="ddbtn" id="ddBtn">${chip(T(pv))}<span class="bar" style="background:linear-gradient(90deg,#${T(pv).v[0]},#${T(pv).v[4]} 45%,#${T(pv).v[10]} 75%,#${T(pv).v[1]})"></span><em>▾</em></button></div>
+    <div class="ddlist" id="ddList" hidden>${rows()}</div>
+    <button class="btn" id="ddOk" hidden>이 색으로 하기</button>`);
+  const refresh = () => {
+    $('#ddList').innerHTML = rows();
+    const t = T(pv);
+    $('#ddBtn').innerHTML = `${chip(t)}<span class="bar" style="background:linear-gradient(90deg,#${t.v[0]},#${t.v[4]} 45%,#${t.v[10]} 75%,#${t.v[1]})"></span><em>${$('#ddList').hidden ? '▾' : '▴'}</em>`;
+    $('#ddOk').hidden = $('#ddList').hidden || pv === (S.theme || 'lavender');
+  };
+  // 고르기 전에 눌러보면 화면 색이 바로 바뀌고, '이 색으로 하기'를 눌러야 저장. 그냥 닫으면 원래 색으로.
+  onSheetClose = () => { if (pv !== (S.theme || 'lavender')) applyTheme(S.theme); };
   $('#selFont').onchange = e => { S.font = e.target.value; applyLook(); saveLocal(); render(); };
   $('#selFz').onchange = e => { S.fz = e.target.value; applyLook(); saveLocal(); render(); };
   $('#sheet').onclick = ev => {
+    if (ev.target.closest('#ddBtn')) { $('#ddList').hidden = !$('#ddList').hidden; refresh(); return; }
+    if (ev.target.closest('#ddOk')) { S.theme = pv; saveLocal(); render(); $('#ddList').hidden = true; refresh(); toast('색을 바꿨어요'); return; }
     const b = ev.target.closest('button[data-theme]'); if (!b) return;
-    S.theme = b.dataset.theme; applyTheme(S.theme); saveLocal(); render(); const y = $('#sheet').scrollTop; themeSheet(); $('#sheet').scrollTop = y;
+    pv = b.dataset.theme; applyTheme(pv); refresh();
   };
 }
 
@@ -537,13 +561,15 @@ function render() {
 }
 
 /* ================= 시트 ================= */
+let onSheetClose = null;
 function openSheet(html) {
+  if (onSheetClose) { const f = onSheetClose; onSheetClose = null; f(); }
   const sh = $('#sheet');
   sh.innerHTML = `<div class="grabzone" title="아래로 끌면 닫혀요"><div class="grab"></div></div><button class="xbtn" data-close aria-label="닫기">✕</button>${html}`;
   sh.style.transform = ''; sh.style.transition = ''; sh.scrollTop = 0;
   $('#dim').classList.add('show'); sh.classList.add('show');
 }
-function closeSheet() { const sh = $('#sheet'); sh.style.transform = ''; sh.style.transition = ''; $('#dim').classList.remove('show'); sh.classList.remove('show'); }
+function closeSheet() { if (onSheetClose) { const f = onSheetClose; onSheetClose = null; f(); } const sh = $('#sheet'); sh.style.transform = ''; sh.style.transition = ''; $('#dim').classList.remove('show'); sh.classList.remove('show'); }
 // 손잡이(맨 위)를 아래로 끌어내리면 창이 닫힘
 (() => {
   const sh = $('#sheet'); let y0 = null, dy = 0;
