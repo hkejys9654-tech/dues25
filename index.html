@@ -190,6 +190,10 @@ input,select{font-family:inherit;color:var(--ink)}
 .tone{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:12px;padding:0 12px;height:46px;margin:0 2px 4px}
 .tone span{font-size:12px;font-weight:800;color:var(--sub);white-space:nowrap}
 .tone input{flex:1;accent-color:var(--p);height:28px}
+.tone-in{flex:1;-webkit-appearance:none;appearance:none;height:16px;border-radius:8px;outline:none;margin:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.tone-in::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid var(--p);box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.tone-in::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid var(--p)}
+.ddrow.on{padding:10px 8px}
 .fade{animation:fade .22s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 </style>
@@ -329,30 +333,35 @@ function themeSheet() {
   const saved = S.theme || 'lavender';
   let pv = saved, pt = Number(S.tone) || 0;
   const T = id => THEMES.find(x => x.id === id) || THEMES[0];
-  const chip = t => `<span class="sw" style="background:linear-gradient(135deg,#${toned(t, pt)[0]} 0 50%,#${toned(t, pt)[4]} 50% 100%)"><i style="background:#${toned(t, pt)[1]}"></i></span>`;
-  const rows = () => ['파스텔', '따뜻한 색'].map(kind => `<div class="ddgrp">${kind}</div>` + THEMES.filter(t => t.kind === kind).map(t =>
-    `<button class="ddrow ${t.id === pv ? 'on' : ''}" data-theme="${t.id}" aria-label="${t.name}">${chip(t)}<span class="bar" style="background:linear-gradient(90deg,#${toned(t, pt)[0]},#${toned(t, pt)[4]} 45%,#${toned(t, pt)[10]} 75%,#${toned(t, pt)[1]})"></span><b>${t.id === pv ? '✓' : ''}</b></button>`).join('')).join('');
+  const chip = t => { const v = toned(t, pt); return `<span class="sw" style="background:linear-gradient(135deg,#${v[0]} 0 50%,#${v[4]} 50% 100%)"><i style="background:#${v[1]}"></i></span>`; };
+  const grad = t => { const v = toned(t, pt); return `linear-gradient(90deg,#${v[0]},#${v[4]} 45%,#${v[10]} 75%,#${v[1]})`; };
+  // 고른 색 줄 안의 막대가 그대로 진하기 조절 막대가 됨
+  const row = t => t.id === pv
+    ? `<div class="ddrow on" data-row="${t.id}">${chip(t)}<input type="range" class="tone-in" id="toneR" min="-2" max="2" step="1" value="${pt}" aria-label="진하기" style="background:${grad(t)}"><b>✓</b></div>`
+    : `<button class="ddrow" data-theme="${t.id}" data-row="${t.id}" aria-label="${t.name}">${chip(t)}<span class="bar" style="background:${grad(t)}"></span><b></b></button>`;
+  const rows = () => ['파스텔', '따뜻한 색'].map(kind => `<div class="ddgrp">${kind}</div>` + THEMES.filter(t => t.kind === kind).map(row).join('')).join('');
+  const btnHtml = () => `${chip(T(pv))}<span class="bar" style="background:${grad(T(pv))}"></span><em>${$('#ddList') && !$('#ddList').hidden ? '▴' : '▾'}</em>`;
   openSheet(`<h2>🎨 화면 꾸미기</h2>
     <div class="two-sel">
       <div class="fld"><label>글꼴</label><select id="selFont">${FONTS.map(f => `<option value="${f.id}" ${f.id === (S.font || 'pretendard') ? 'selected' : ''}>${f.name}</option>`).join('')}</select></div>
       <div class="fld"><label>글씨 크기</label><select id="selFz">${SIZES.map(z => `<option value="${z.id}" ${z.id === (S.fz || 'm') ? 'selected' : ''}>${z.name}</option>`).join('')}</select></div>
     </div>
-    <div class="fld"><label>색</label><button class="ddbtn" id="ddBtn">${chip(T(pv))}<span class="bar" style="background:linear-gradient(90deg,#${toned(T(pv), pt)[0]},#${toned(T(pv), pt)[4]} 45%,#${toned(T(pv), pt)[10]} 75%,#${toned(T(pv), pt)[1]})"></span><em>▾</em></button></div>
-    <div class="ddlist" id="ddList" hidden><div id="ddRows">${rows()}</div>
-      <div class="ddgrp">진하기</div>
-      <div class="tone"><span>연하게</span><input type="range" id="toneR" min="-2" max="2" step="1" value="${pt}"><span>진하게</span></div></div>
+    <div class="fld"><label>색</label><button class="ddbtn" id="ddBtn"></button></div>
+    <div class="ddlist" id="ddList" hidden></div>
     <button class="btn" id="ddOk" hidden>이 색으로 하기</button>`);
-  const refresh = () => {
-    $('#ddRows').innerHTML = rows();
-    const t = T(pv);
-    $('#ddBtn').innerHTML = `${chip(t)}<span class="bar" style="background:linear-gradient(90deg,#${toned(t, pt)[0]},#${toned(t, pt)[4]} 45%,#${toned(t, pt)[10]} 75%,#${toned(t, pt)[1]})"></span><em>${$('#ddList').hidden ? '▾' : '▴'}</em>`;
-    $('#ddOk').hidden = $('#ddList').hidden || (pv === (S.theme || 'lavender') && pt === (Number(S.tone) || 0));
+  const okVis = () => { $('#ddOk').hidden = $('#ddList').hidden || (pv === (S.theme || 'lavender') && pt === (Number(S.tone) || 0)); };
+  const bindTone = () => {
+    const r = $('#toneR'); if (!r) return;
+    // 끄는 동안: 화면·고른 줄·위 버튼만 바로 바꿈 / 손 떼면 목록 전체 색 견본도 맞춤
+    r.oninput = () => { pt = Number(r.value); applyTheme(pv, pt); r.style.background = grad(T(pv)); const ch = r.parentNode.querySelector('.sw'); if (ch) ch.outerHTML = chip(T(pv)); $('#ddBtn').innerHTML = btnHtml(); okVis(); };
+    r.onchange = () => refresh();
   };
+  const refresh = () => { $('#ddList').innerHTML = rows(); $('#ddBtn').innerHTML = btnHtml(); okVis(); bindTone(); };
+  refresh();
   // 고르기 전에 눌러보면 화면 색이 바로 바뀌고, '이 색으로 하기'를 눌러야 저장. 그냥 닫으면 원래 색으로.
   onSheetClose = () => applyTheme(S.theme);
   $('#selFont').onchange = e => { S.font = e.target.value; applyLook(); saveLocal(); render(); };
   $('#selFz').onchange = e => { S.fz = e.target.value; applyLook(); saveLocal(); render(); };
-  $('#toneR').oninput = e => { pt = Number(e.target.value); applyTheme(pv, pt); refresh(); };
   $('#sheet').onclick = ev => {
     if (ev.target.closest('#ddBtn')) { $('#ddList').hidden = !$('#ddList').hidden; refresh(); return; }
     if (ev.target.closest('#ddOk')) { S.theme = pv; S.tone = pt; saveLocal(); render(); $('#ddList').hidden = true; refresh(); toast('색을 바꿨어요'); return; }
