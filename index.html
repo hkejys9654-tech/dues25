@@ -171,10 +171,10 @@ input,select{font-family:inherit;color:var(--ink)}
 .slides::-webkit-scrollbar{display:none}
 .slide{flex:0 0 100%;scroll-snap-align:center;padding:0 2px}
 .slide img{width:100%;display:block;border-radius:12px;box-shadow:0 3px 0 var(--line)}
-.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
-.tsw{display:flex;align-items:center;gap:9px;padding:13px 12px;border-radius:16px;font-size:calc(14px * var(--fz));font-weight:800;text-align:left;box-shadow:0 0 0 1.5px rgba(0,0,0,.06)}
-.tsw.on{box-shadow:0 0 0 2.5px var(--p)}
-.tsw .dots{display:flex}.tsw .dots i{width:16px;height:16px;border-radius:50%;margin-right:-5px;border:2px solid #fff}
+.tgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}
+.tsw{aspect-ratio:1;border-radius:18px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1.5px rgba(0,0,0,.07)}
+.tsw.on{box-shadow:0 0 0 3px var(--p)}
+.tsw i{width:44%;aspect-ratio:1;border-radius:50%;border:2.5px solid #fff;color:#fff;font-style:normal;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center}
 .two-sel{display:flex;gap:8px}.two-sel .fld{flex:1;min-width:0}
 .fld select{width:100%;border:0;background:#fff;border-radius:16px;padding:0 36px 0 14px;height:50px;font-size:15px;font-weight:700;outline:none;box-shadow:0 3px 0 var(--line);-webkit-appearance:none;appearance:none;font-family:inherit;color:var(--ink);background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);background-position:calc(100% - 20px) 22px,calc(100% - 15px) 22px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
 .fade{animation:fade .22s ease}
@@ -294,8 +294,8 @@ function applyTheme(id) {
 function themeSheet() {
   const cur = S.theme || 'lavender';
   const grid = kind => `<div class="sec" style="padding:4px 4px 8px">${kind}</div><div class="tgrid">${THEMES.filter(t => t.kind === kind).map(t =>
-    `<button class="tsw ${t.id === cur ? 'on' : ''}" data-theme="${t.id}" style="background:#${t.v[0]};color:#${t.v[2]}">
-      <span class="dots"><i style="background:#${t.v[1]}"></i><i style="background:#${t.v[4]}"></i><i style="background:#${t.v[9]}"></i></span>${t.name}${t.id === cur ? ' ✓' : ''}</button>`).join('')}</div>`;
+    `<button class="tsw ${t.id === cur ? 'on' : ''}" data-theme="${t.id}" aria-label="${t.name}" style="background:linear-gradient(135deg,#${t.v[0]} 0 50%,#${t.v[4]} 50% 100%)">
+      <i style="background:#${t.v[1]}">${t.id === cur ? '✓' : ''}</i></button>`).join('')}</div>`;
   openSheet(`<h2>🎨 화면 꾸미기</h2>
     <div class="two-sel">
       <div class="fld"><label>글꼴</label><select id="selFont">${FONTS.map(f => `<option value="${f.id}" ${f.id === (S.font || 'pretendard') ? 'selected' : ''}>${f.name}</option>`).join('')}</select></div>
