@@ -187,6 +187,9 @@ input,select{font-family:inherit;color:var(--ink)}
 .ddrow{width:100%;display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:12px}
 .ddrow.on{background:var(--soft)}
 .ddrow b{width:18px;color:var(--p);font-size:15px}
+.tone{display:flex;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:0 14px;height:50px;box-shadow:0 3px 0 var(--line)}
+.tone span{font-size:12px;font-weight:800;color:var(--sub);white-space:nowrap}
+.tone input{flex:1;accent-color:var(--p);height:28px}
 .fade{animation:fade .22s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 </style>
@@ -295,11 +298,32 @@ function applyLook() {
   }
   st.setProperty('--font', f.css); st.setProperty('--fz', z.v);
 }
-function applyTheme(id) {
-  const t = THEMES.find(x => x.id === id) || THEMES[0], st = document.documentElement.style;
-  TVARS.forEach((k, i) => st.setProperty(k, '#' + t.v[i]));
-  st.setProperty('--line', '#' + t.v[4]);
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = '#' + t.v[0];
+// 진하기: -2(연하게) ~ 0(기본) ~ +2(진하게)
+function mixHex(a, b, t) {
+  const p = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+  const A = p(a), B = p(b);
+  return A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+function toned(t, tone) {
+  const v = [...t.v], a = Math.max(-2, Math.min(2, Number(tone) || 0)) / 2;
+  if (!a) return v;
+  const P = t.v[1], INK = t.v[2];
+  // 0 bg, 1 p, 4 soft, 5 shadow, 10 dash, 11 grab, 12 chipoff, 9 faint
+  if (a > 0) {
+    [[0, .10], [4, .16], [5, .18], [10, .22], [11, .22], [12, .12], [9, .15]].forEach(([i, k]) => v[i] = mixHex(v[i], P, k * a));
+    v[1] = mixHex(P, INK, .22 * a);
+  } else {
+    const b = -a;
+    [[0, .55], [4, .5], [5, .45], [10, .4], [11, .4], [12, .5], [9, .3]].forEach(([i, k]) => v[i] = mixHex(v[i], 'ffffff', k * b));
+    v[1] = mixHex(P, 'ffffff', .18 * b);
+  }
+  return v;
+}
+function applyTheme(id, tone = S.tone) {
+  const t = THEMES.find(x => x.id === id) || THEMES[0], st = document.documentElement.style, v = toned(t, tone);
+  TVARS.forEach((k, i) => st.setProperty(k, '#' + v[i]));
+  st.setProperty('--line', '#' + v[4]);
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = '#' + v[0];
 }
 function themeSheet() {
   const saved = S.theme || 'lavender';
@@ -315,7 +339,9 @@ function themeSheet() {
     </div>
     <div class="fld"><label>색</label><button class="ddbtn" id="ddBtn">${chip(T(pv))}<span class="bar" style="background:linear-gradient(90deg,#${T(pv).v[0]},#${T(pv).v[4]} 45%,#${T(pv).v[10]} 75%,#${T(pv).v[1]})"></span><em>▾</em></button></div>
     <div class="ddlist" id="ddList" hidden>${rows()}</div>
-    <button class="btn" id="ddOk" hidden>이 색으로 하기</button>`);
+    <button class="btn" id="ddOk" hidden>이 색으로 하기</button>
+    <div class="fld" style="margin-top:4px"><label>진하기</label>
+      <div class="tone"><span>연하게</span><input type="range" id="toneR" min="-2" max="2" step="1" value="${S.tone || 0}"><span>진하게</span></div></div>`);
   const refresh = () => {
     $('#ddList').innerHTML = rows();
     const t = T(pv);
@@ -326,6 +352,8 @@ function themeSheet() {
   onSheetClose = () => { if (pv !== (S.theme || 'lavender')) applyTheme(S.theme); };
   $('#selFont').onchange = e => { S.font = e.target.value; applyLook(); saveLocal(); render(); };
   $('#selFz').onchange = e => { S.fz = e.target.value; applyLook(); saveLocal(); render(); };
+  $('#toneR').oninput = e => applyTheme(pv, e.target.value);
+  $('#toneR').onchange = e => { S.tone = Number(e.target.value); saveLocal(); applyTheme(pv); render(); };
   $('#sheet').onclick = ev => {
     if (ev.target.closest('#ddBtn')) { $('#ddList').hidden = !$('#ddList').hidden; refresh(); return; }
     if (ev.target.closest('#ddOk')) { S.theme = pv; saveLocal(); render(); $('#ddList').hidden = true; refresh(); toast('색을 바꿨어요'); return; }
