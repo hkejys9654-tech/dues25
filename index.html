@@ -794,7 +794,9 @@ function wrapText(c, str, max, fs) {
   return out.length ? out : [''];
 }
 // 표 하나: x0~x1, y0~y1 칸 안에 꽉 차게. cols=[{w, head, align, wrap}], rows=[[...]], foot=[[...]] (굵게, 맨 아래)
-function drawTable(c, { x0, x1, y0, y1, cols, rows, foot = [], maxFs = 28, fill = true }) {
+const IVORY = '#FFF8E6';
+const spaced = t => (t && t.length === 2 ? t.split('').join(' ') : t);
+function drawTable(c, { x0, x1, y0, y1, cols, rows, foot = [], maxFs = 28, fill = true, bg = null }) {
   const PADX = 12, total = cols.reduce((a, k) => a + k.w, 0);
   const X = [x0]; cols.forEach(k => X.push(X[X.length - 1] + (x1 - x0) * k.w / total));
   const cw = i => X[i + 1] - X[i] - PADX * 2;
@@ -807,15 +809,17 @@ function drawTable(c, { x0, x1, y0, y1, cols, rows, foot = [], maxFs = 28, fill 
   // 같은 칸 숫자는 같은 크기로
   const colFs = cols.map((k, i) => { if (k.wrap) return fs; let z = fs; const vals = [...rows, ...foot].map(r => r[i]).filter(Boolean);
     const ok = () => { c.font = rfont(z, true); return vals.every(t => c.measureText(t).width <= cw(i)); }; while (!ok() && z > 11) z--; return z; });
-  const cell = (str, i, y, bold, size) => {
+  const cell = (str, i, y, bold, size, alignOverride) => {
     if (!str) return; let z = size || colFs[i]; c.font = rfont(z, bold);
     while (c.measureText(str).width > cw(i) && z > 11) { z--; c.font = rfont(z, bold); }
-    c.fillStyle = '#111'; c.textAlign = cols[i].align === 'right' ? 'right' : 'center'; c.textBaseline = 'middle';
-    c.fillText(str, cols[i].align === 'right' ? X[i + 1] - PADX : (X[i] + X[i + 1]) / 2, y);
+    const al = alignOverride || cols[i].align || 'center';
+    c.fillStyle = '#111'; c.textAlign = al; c.textBaseline = 'middle';
+    c.fillText(str, al === 'right' ? X[i + 1] - PADX : al === 'left' ? X[i] + PADX : (X[i] + X[i + 1]) / 2, y);
   };
   const hline = (y, w, color) => { c.fillStyle = color; c.fillRect(x0, y - w / 2, x1 - x0, w); };
   let y = y0;
-  cols.forEach((k, i) => cell(k.head, i, y + headH / 2, true, fs));
+  if (bg) { c.fillStyle = bg; c.fillRect(x0, y0, x1 - x0, headH + heights.reduce((a, h) => a + h, 0)); }
+  cols.forEach((k, i) => cell(spaced(k.head), i, y + headH / 2, true, fs, 'center'));
   y += headH; c.fillStyle = '#111'; c.fillRect(x0, y - 6, x1 - x0, 2); c.fillRect(x0, y, x1 - x0, 2);
   const footH = base * foot.length;
   rows.forEach((r, ri) => {
@@ -831,7 +835,7 @@ function drawTable(c, { x0, x1, y0, y1, cols, rows, foot = [], maxFs = 28, fill 
   for (let i = 0; i < fillN; i++) { y += fillH; hline(y, 2, '#999'); }
   if (fill && !fillN) y = y1 - footH;
   if (foot.length) hline(y, 3, '#111');
-  foot.forEach(r => { r.forEach((v, i) => cell(v, i, y + base / 2, true)); y += base; if (r !== foot[foot.length - 1]) hline(y, 2, '#999'); });
+  foot.forEach(r => { c.fillStyle = IVORY; c.fillRect(x0, y + 1.5, x1 - x0, base - 1.5); r.forEach((v, i) => cell(v, i, y + base / 2, true)); y += base; if (r !== foot[foot.length - 1]) hline(y, 2, '#999'); });
   hline(y0, 6, '#111'); hline(y, 6, '#111');
   c.fillStyle = '#777'; for (let i = 1; i < X.length - 1; i++) c.fillRect(X[i] - 1, y0, 2, y - y0);
   return y;
@@ -841,9 +845,9 @@ async function drawLedger(dated) {
   const { mon, s, rows } = reportData(dated);
   const { cv, c, W, H, M, top } = await a4();
   drawTable(c, { x0: M, x1: W - M, y0: top, y1: H - 90,
-    cols: [{ w: 200, head: '날짜' }, { w: 340, head: '내용', wrap: true }, { w: 180, head: '수입', align: 'right' }, { w: 180, head: '지출', align: 'right' }, { w: 180, head: '잔액', align: 'right' }],
+    cols: [{ w: 200, head: '날짜' }, { w: 340, head: '내용', wrap: true, align: 'left' }, { w: 180, head: '수입', align: 'right' }, { w: 180, head: '지출', align: 'right' }, { w: 180, head: '잔액', align: 'right' }],
     rows: [['', '전월이월', '', '', won(s.carry)], ...rows.map(r => [kDate(r.date), r.title, r.inn ? won(r.inn) : '', r.out ? won(r.out) : '', won(r.bal)])],
-    foot: [['', '합계', won(s.inn), won(s.out), ''], ['', '이달 잔액', '', '', won(s.bal)]] });
+    foot: [['', '합 계', won(s.inn), won(s.out), ''], ['', '이달 잔액', '', '', won(s.bal)]] });
   return cv;
 }
 function splitRows(dated) {
@@ -852,17 +856,17 @@ function splitRows(dated) {
   const outs = rows.filter(r => r.out).map(r => [kDate(r.date), r.title, won(r.out)]);
   return { s, ins, outs };
 }
-const COLS3 = (h) => [{ w: 150, head: '날짜' }, { w: 290, head: '내용', wrap: true }, { w: 170, head: h, align: 'right' }];
+const COLS3 = (h) => [{ w: 150, head: '날짜' }, { w: 290, head: '내용', wrap: true, align: 'left' }, { w: 170, head: h, align: 'right' }];
 /* ---------- 2. 위아래형: 위 수입, 아래 지출 ---------- */
 async function drawUpDown(dated) {
   const { s, ins, outs } = splitRows(dated);
   const { cv, c, W, H, M, top } = await a4();
   const mid = top + (H - 90 - top) / 2;
-  const lab = (t, y) => { c.font = rfont(26, true); c.fillStyle = '#111'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, M, y); };
-  lab('수입', top + 18);
-  drawTable(c, { x0: M, x1: W - M, y0: top + 44, y1: mid - 24, cols: COLS3('금액'), rows: ins, foot: [['', '수입 합계', won(s.inn)]] });
-  lab('지출', mid + 18);
-  drawTable(c, { x0: M, x1: W - M, y0: mid + 44, y1: H - 90, cols: COLS3('금액'), rows: outs, foot: [['', '지출 합계', won(s.out)], ['', '전월이월', won(s.carry)], ['', '이달 잔액', won(s.bal)]] });
+  const lab = (t, y) => { c.font = rfont(38, true); c.fillStyle = '#111'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, M, y); };
+  lab('수입', top + 26);
+  drawTable(c, { x0: M, x1: W - M, y0: top + 60, y1: mid - 24, cols: COLS3('금액'), rows: ins, foot: [['', '합 계', won(s.inn)]] });
+  lab('지출', mid + 26);
+  drawTable(c, { x0: M, x1: W - M, y0: mid + 60, y1: H - 90, cols: COLS3('금액'), rows: outs, foot: [['', '합 계', won(s.out)], ['', '전월이월', won(s.carry)], ['', '이달 잔액', won(s.bal)]] });
   return cv;
 }
 /* ---------- 3. 좌우형: 왼쪽 수입, 오른쪽 지출, 아래 합계·잔액 ---------- */
@@ -870,15 +874,15 @@ async function drawLeftRight(dated) {
   const { s, ins, outs } = splitRows(dated);
   const { cv, c, W, H, M, top } = await a4();
   const gap = 24, half = (W - M * 2 - gap) / 2, bottomBox = 178, yEnd = H - 90 - bottomBox;
-  const lab = (t, x) => { c.font = rfont(26, true); c.fillStyle = '#111'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, x, top + 18); };
-  const cols = h => [{ w: 120, head: '날짜' }, { w: 220, head: '내용', wrap: true }, { w: 150, head: h, align: 'right' }];
+  const lab = (t, x) => { c.font = rfont(38, true); c.fillStyle = '#111'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, x, top + 26); };
+  const cols = h => [{ w: 120, head: '날짜' }, { w: 220, head: '내용', wrap: true, align: 'left' }, { w: 150, head: h, align: 'right' }];
   lab('수입', M); lab('지출', M + half + gap);
-  drawTable(c, { x0: M, x1: M + half, y0: top + 44, y1: yEnd, cols: cols('금액'), rows: ins, foot: [['', '수입 합계', won(s.inn)]], maxFs: 24 });
-  drawTable(c, { x0: M + half + gap, x1: W - M, y0: top + 44, y1: yEnd, cols: cols('금액'), rows: outs, foot: [['', '지출 합계', won(s.out)]], maxFs: 24 });
+  drawTable(c, { x0: M, x1: M + half, y0: top + 60, y1: yEnd, cols: cols('금액'), rows: ins, foot: [['', '합 계', won(s.inn)]], maxFs: 24 });
+  drawTable(c, { x0: M + half + gap, x1: W - M, y0: top + 60, y1: yEnd, cols: cols('금액'), rows: outs, foot: [['', '합 계', won(s.out)]], maxFs: 24 });
   // 아래: 합계와 잔액
   drawTable(c, { x0: M, x1: W - M, y0: yEnd + 46, y1: H - 90,
     cols: [{ w: 1, head: '전월이월' }, { w: 1, head: '수입 합계' }, { w: 1, head: '지출 합계' }, { w: 1, head: '이달 잔액' }],
-    rows: [[won(s.carry), won(s.inn), won(s.out), won(s.bal)]], maxFs: 30, fill: false });
+    rows: [[won(s.carry), won(s.inn), won(s.out), won(s.bal)]], maxFs: 30, fill: false, bg: IVORY });
   return cv;
 }
 const FORMATS = [{ name: '장부형', draw: drawLedger }, { name: '위아래형', draw: drawUpDown }, { name: '좌우형', draw: drawLeftRight }];
