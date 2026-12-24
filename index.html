@@ -835,7 +835,7 @@ function drawTable(c, { x0, x1, y0, y1, cols, rows, foot = [], maxFs = 28, fill 
   for (let i = 0; i < fillN; i++) { y += fillH; hline(y, 2, '#999'); }
   if (fill && !fillN) y = y1 - footH;
   if (foot.length) hline(y, 3, '#111');
-  foot.forEach(r => { c.fillStyle = IVORY; c.fillRect(x0, y + 1.5, x1 - x0, base - 1.5); r.forEach((v, i) => cell(v, i, y + base / 2, true)); y += base; if (r !== foot[foot.length - 1]) hline(y, 2, '#999'); });
+  foot.forEach(r => { c.fillStyle = IVORY; c.fillRect(x0, y + 1.5, x1 - x0, base - 1.5); r.forEach((v, i) => cell(v, i, y + base / 2, true, null, /^[\d,\-−]+$/.test(v) ? 'right' : 'center')); y += base; if (r !== foot[foot.length - 1]) hline(y, 2, '#999'); });
   hline(y0, 6, '#111'); hline(y, 6, '#111');
   c.fillStyle = '#777'; for (let i = 1; i < X.length - 1; i++) c.fillRect(X[i] - 1, y0, 2, y - y0);
   return y;
@@ -881,7 +881,7 @@ async function drawLeftRight(dated) {
   drawTable(c, { x0: M + half + gap, x1: W - M, y0: top + 60, y1: yEnd, cols: cols('금액'), rows: outs, foot: [['', '합 계', won(s.out)]], maxFs: 24 });
   // 아래: 합계와 잔액
   drawTable(c, { x0: M, x1: W - M, y0: yEnd + 46, y1: H - 90,
-    cols: [{ w: 1, head: '전월이월' }, { w: 1, head: '수입 합계' }, { w: 1, head: '지출 합계' }, { w: 1, head: '이달 잔액' }],
+    cols: [{ w: 1, head: '전월이월', align: 'right' }, { w: 1, head: '수입 합계', align: 'right' }, { w: 1, head: '지출 합계', align: 'right' }, { w: 1, head: '이달 잔액', align: 'right' }],
     rows: [[won(s.carry), won(s.inn), won(s.out), won(s.bal)]], maxFs: 30, fill: false, bg: IVORY });
   return cv;
 }
