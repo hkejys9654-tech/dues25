@@ -889,11 +889,14 @@ const FORMATS = [{ name: '장부형', draw: drawLedger }, { name: '위아래형'
 async function shareSheet() {
   S.shareOpt ||= { dated: true, fmt: 0 };
   const o = S.shareOpt;
-  let canv = [];
+  let canv = [], files = [];
   const build = async () => {
     const keepX = $('#fmtSlides') ? $('#fmtSlides').scrollLeft : null;
+    if (keepX === null) openSheet(`<h2>📤 ${monthLabel(ui.month)} 구역회비 회계보고</h2><div class="empty">만드는 중…</div>`);
     canv = await Promise.all(FORMATS.map(f => f.draw(o.dated)));
     const urls = canv.map(cv => cv.toDataURL('image/png'));
+    // 공유용 파일을 미리 만들어 둠 (아이폰은 버튼을 누른 직후 바로 공유를 불러야 해서)
+    files = await Promise.all(canv.map((cv, i) => new Promise(r => cv.toBlob(bl => r(new File([bl], `${DISTRICT}_${ui.month}_회계보고_${FORMATS[i].name}.png`, { type: 'image/png' })), 'image/png'))));
     openSheet(`<h2>📤 ${monthLabel(ui.month)} 구역회비 회계보고</h2>
       <div class="optrow"><span>구역회비 수입</span>
         <button class="opt ${o.dated ? 'on' : ''}" data-dated="1">${o.dated ? '☑' : '☐'} 날짜 포함</button>
@@ -916,9 +919,7 @@ async function shareSheet() {
     if (b.dataset.dated) { const v = b.dataset.dated === '1'; if (v !== o.dated) { o.dated = v; saveLocal(); await build(); } return; }
     if (b.dataset.fmt) { o.fmt = Number(b.dataset.fmt); saveLocal(); const sl = $('#fmtSlides'); sl.scrollTo({ left: sl.clientWidth * o.fmt, behavior: 'smooth' }); document.querySelectorAll('.fmtname button').forEach((x, j) => x.classList.toggle('on', j === o.fmt)); return; }
     if (b.dataset.act === 'imgShare') {
-      const cv = canv[o.fmt];
-      const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-      const file = new File([blob], `${DISTRICT}_${ui.month}_회계보고_${FORMATS[o.fmt].name}.png`, { type: 'image/png' });
+      const cv = canv[o.fmt], file = files[o.fmt];
       let ok = false;
       try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); ok = true; } }
       catch (err) { if (err && err.name === 'AbortError') ok = true; }
