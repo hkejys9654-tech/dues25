@@ -160,6 +160,8 @@ input,select{font-family:inherit;color:var(--ink)}
 .two2 span{display:block;font-size:calc(10.5px * var(--fz));font-weight:800;color:var(--muted)}
 .two2 b{display:block;font-size:calc(15px * var(--fz));font-weight:900;margin-top:0;white-space:nowrap}
 .two2 small{display:block;width:100%;text-align:right;font-size:calc(10px * var(--fz));font-weight:700;color:var(--sub2);margin-top:5px;white-space:nowrap}
+.reptabs{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px}
+.reptabs .opt{flex:1 1 auto;font-size:calc(11.5px * var(--fz));padding:8px 5px;white-space:nowrap}
 .optrow{display:flex;align-items:center;gap:6px;margin:0 0 10px;flex-wrap:wrap}
 .optrow span{font-size:calc(12px * var(--fz));font-weight:800;color:var(--muted);margin-right:auto}
 .opt{font-size:calc(12.5px * var(--fz));font-weight:800;padding:8px 11px;border-radius:12px;background:#fff;color:var(--sub);box-shadow:0 2px 0 var(--line)}
@@ -829,16 +831,17 @@ function entrySheet(entry) {
   };
 }
 
+const repTab = () => TAB[S.shareOpt?.tab] || TAB.gu; // 회계보고로 볼 회비
 function reportData(dated = true) {
-  const mon = ui.month, k = 'gu', s = summary(k, mon);
+  const mon = ui.month, k = repTab().key, s = summary(k, mon);
   const rows = [];
   const pays = paymentRows(k, mon);
-  if (dated) pays.forEach(r => rows.push({ date: r.date, ord: 0, title: '구역회비 납부', inn: r.amt, out: 0, pay: true }));
+  if (dated) pays.forEach(r => rows.push({ date: r.date, ord: 0, title: `${repTab().name} 납부`, inn: r.amt, out: 0, pay: true }));
   const ents = S.entries.filter(e => e.tab === k && e.date.slice(0, 7) === mon), yrs = ents.filter(e => e.yr);
   ents.filter(e => dated || !e.yr).forEach(e =>
     rows.push({ date: e.date, ord: 1, title: e.title, inn: e.type === 'in' ? e.amount : 0, out: e.type === 'out' ? e.amount : 0 }));
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.ord - b.ord);
-  if (!dated) { const sum = [...pays.map(r => r.amt), ...yrs.map(e => e.amount)].reduce((a, v) => a + v, 0); if (pays.length || yrs.length) rows.unshift({ date: '', ord: -1, title: `${Number(mon.slice(5))}월 구역회비`, inn: sum, out: 0, pay: true }); }
+  if (!dated) { const sum = [...pays.map(r => r.amt), ...yrs.map(e => e.amount)].reduce((a, v) => a + v, 0); if (pays.length || yrs.length) rows.unshift({ date: '', ord: -1, title: `${Number(mon.slice(5))}월 ${repTab().name}`, inn: sum, out: 0, pay: true }); }
   let bal = s.carry;
   rows.forEach(r => { bal += r.inn - r.out; r.bal = bal; });
   return { mon, s, rows };
@@ -846,7 +849,7 @@ function reportData(dated = true) {
 const kDate = d => d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : '';
 function shareText(dated = true) {
   const { mon, s, rows } = reportData(dated);
-  let out = `${DISTRICT} ${monthLabel(mon)} 구역회비 회계보고 (단위: 원)\n\n전월이월 ${won(s.carry)}\n`;
+  let out = `${DISTRICT} ${monthLabel(mon)} ${repTab().name} 회계보고 (단위: 원)\n\n전월이월 ${won(s.carry)}\n`;
   rows.forEach(r => out += `${r.date ? kDate(r.date) + ' ' : ''}${r.title} ${r.inn || r.pay ? '수입 ' + won(r.inn) : '지출 ' + won(r.out)} (잔액 ${won(r.bal)})\n`);
   out += `\n수입 합계 ${won(s.inn)} / 지출 합계 ${won(s.out)}\n이달 잔액 ${won(s.bal)}`;
   return out;
@@ -861,7 +864,7 @@ async function a4(titleText) {
   const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
   const [yy, mm] = ui.month.split('-').map(Number);
   c.textBaseline = 'middle';
-  c.font = rfont(42, true); c.fillStyle = '#111'; c.textAlign = 'center'; c.fillText(titleText || `${DISTRICT} ${mm}월 구역회비 회계보고`, W / 2, 130);
+  c.font = rfont(42, true); c.fillStyle = '#111'; c.textAlign = 'center'; c.fillText(titleText || `${DISTRICT} ${mm}월 ${repTab().name} 회계보고`, W / 2, 130);
   c.font = rfont(21); c.fillStyle = '#555'; c.textAlign = 'left'; c.fillText(`${yy}년 ${mm}월 1일 ~ ${mm}월 ${new Date(yy, mm, 0).getDate()}일`, M, 196);
   c.textAlign = 'right'; c.fillText('단위: 원', W - M, 196);
   return { cv, c, W, H, M, top: 222 };
@@ -974,16 +977,24 @@ const FORMATS = [{ name: '장부형', draw: drawLedger }, { name: '위아래형'
 async function shareSheet() {
   S.shareOpt ||= { dated: true, fmt: 0 };
   const o = S.shareOpt;
-  let canv = [], files = [];
+  if (ui.view === 'tab') o.tab = ui.tab; // 회비 탭에서 누르면 그 회비로
+  let canv = [], files = [], seq = 0, busy = false, first = true;
   const build = async () => {
-    const keepX = $('#fmtSlides') ? $('#fmtSlides').scrollLeft : null;
-    if (keepX === null) openSheet(`<h2>📤 ${monthLabel(ui.month)} 구역회비 회계보고</h2><div class="empty">만드는 중…</div>`);
-    canv = await Promise.all(FORMATS.map(f => f.draw(o.dated)));
+    const my = ++seq; busy = true;
+    const keepX = !first && $('#fmtSlides') ? $('#fmtSlides').scrollLeft : null; first = false; // 지난번에 닫은 창의 흔적은 무시
+    if (keepX === null) openSheet(`<h2>📤 ${monthLabel(ui.month)} ${repTab().name} 회계보고</h2><div class="empty">만드는 중…</div>`);
+    const cs = await Promise.all(FORMATS.map(f => f.draw(o.dated)));
+    if (my !== seq) return;
+    canv = cs;
     const urls = canv.map(cv => cv.toDataURL('image/png'));
     // 공유용 파일을 미리 만들어 둠 (아이폰은 버튼을 누른 직후 바로 공유를 불러야 해서)
-    files = await Promise.all(canv.map((cv, i) => new Promise(r => cv.toBlob(bl => r(new File([bl], `${DISTRICT}_${ui.month}_회계보고_${FORMATS[i].name}.png`, { type: 'image/png' })), 'image/png'))));
-    openSheet(`<h2>📤 ${monthLabel(ui.month)} 구역회비 회계보고</h2>
-      <div class="optrow"><span>구역회비 수입</span>
+    const fl = await Promise.all(canv.map((cv, i) => new Promise(r => cv.toBlob(bl => r(new File([bl], `${DISTRICT}_${ui.month}_${repTab().name}_회계보고_${FORMATS[i].name}.png`, { type: 'image/png' })), 'image/png'))));
+    if (my !== seq) return;
+    files = fl; busy = false;
+    if (!$('#sheet').classList.contains('show')) return; // 만드는 사이 창을 닫았으면 다시 열지 않음
+    openSheet(`<h2>📤 ${monthLabel(ui.month)} ${repTab().name} 회계보고</h2>
+      <div class="reptabs">${TABS.map(t => `<button class="opt ${t === repTab() ? 'on' : ''}" data-rep="${t.key}">${t === repTab() ? '☑' : '☐'} ${t.name}</button>`).join('')}</div>
+      <div class="optrow"><span>${repTab().name} 수입</span>
         <button class="opt ${o.dated ? 'on' : ''}" data-dated="1">${o.dated ? '☑' : '☐'} 날짜 포함</button>
         <button class="opt ${!o.dated ? 'on' : ''}" data-dated="0">${!o.dated ? '☑' : '☐'} 날짜 미포함</button></div>
       <div class="fmtname">${FORMATS.map((f, i) => `<button class="${i === o.fmt ? 'on' : ''}" data-fmt="${i}">${f.name}</button>`).join('')}</div>
@@ -1001,8 +1012,10 @@ async function shareSheet() {
   await build();
   $('#sheet').onclick = async ev => {
     const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.rep) { if (b.dataset.rep !== repTab().key) { o.tab = b.dataset.rep; saveLocal(); await build(); } return; }
     if (b.dataset.dated) { const v = b.dataset.dated === '1'; if (v !== o.dated) { o.dated = v; saveLocal(); await build(); } return; }
     if (b.dataset.fmt) { o.fmt = Number(b.dataset.fmt); saveLocal(); const sl = $('#fmtSlides'); sl.scrollTo({ left: sl.clientWidth * o.fmt, behavior: 'smooth' }); document.querySelectorAll('.fmtname button').forEach((x, j) => x.classList.toggle('on', j === o.fmt)); return; }
+    if (busy) return;
     if (b.dataset.act === 'imgShare') {
       const cv = canv[o.fmt], file = files[o.fmt];
       let ok = false;
