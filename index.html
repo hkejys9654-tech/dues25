@@ -137,7 +137,7 @@ input,select{font-family:inherit;color:var(--ink)}
 .add input,.add select{border:0;background:#fff;border-radius:15px;padding:13px;font-size:calc(15px * var(--fz));font-weight:700;outline:none;box-shadow:0 3px 0 var(--line)}
 .add input{flex:1;min-width:0}
 .add button{background:var(--p);color:#fff;font-weight:900;border-radius:15px;padding:0 16px}
-.toast{position:fixed;left:50%;bottom:calc(100px + var(--safe-b));transform:translate(-50%,20px);background:var(--ink);color:#fff;font-size:calc(12px * var(--fz));font-weight:700;padding:11px 18px;border-radius:16px;opacity:0;transition:all .25s;z-index:90;white-space:nowrap}
+.toast{pointer-events:none;position:fixed;left:50%;bottom:calc(100px + var(--safe-b));transform:translate(-50%,20px);background:var(--ink);color:#fff;font-size:calc(12px * var(--fz));font-weight:700;padding:11px 18px;border-radius:16px;opacity:0;transition:all .25s;z-index:90;white-space:nowrap}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .note{font-size:calc(11px * var(--fz));color:var(--sub);font-weight:600;line-height:1.6;margin:8px 4px}
 .ask{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;background:rgba(60,45,100,.35);padding:24px}
@@ -431,8 +431,23 @@ function carry(tab, mon) {
 function summary(tab, mon) { const c = carry(tab, mon), f = monthFlow(tab, mon); return { ...f, carry: c, bal: c + f.inn - f.out }; }
 function paymentRows(tab, mon) { // 납부를 날짜별로 묶음
   const by = {};
-  Object.entries(paidSet(tab, mon)).forEach(([id, p]) => { const r = (by[p.date] ||= { date: p.date, ids: [], amt: 0, memos: [] }); r.ids.push(id); r.amt += Number(p.amt) || 0; if (p.memo && !r.memos.includes(p.memo)) r.memos.push(p.memo); });
+  Object.entries(paidSet(tab, mon)).forEach(([id, p]) => { if (p.yr) return; const r = (by[p.date] ||= { date: p.date, ids: [], amt: 0, memos: [] }); r.ids.push(id); r.amt += Number(p.amt) || 0; if (p.memo && !r.memos.includes(p.memo)) r.memos.push(p.memo); });
   return Object.values(by);
+}
+/* 1년치 납부: 돈은 받은 날 수입 1건(entry.yr), 12달은 0원 체크(paid.yr = 그 entry id) */
+const yearMonths = from => Array.from({ length: 12 }, (_, i) => shiftMonth(from, i));
+const defYearFrom = date => { const [y, m] = date.split('-').map(Number); return `${m === 12 ? y + 1 : y}-01`; }; // 12월에 내면 다음 해 1월부터
+function yearLabel(from) { const [y1, m1] = from.split('-').map(Number), [y2, m2] = shiftMonth(from, 11).split('-').map(Number); return `${y1}년 ${m1}월 ~ ${y2 !== y1 ? y2 + '년 ' : ''}${m2}월`; }
+function yearTaken(tab, from) { const out = {}; yearMonths(from).forEach(mon => Object.entries(paidSet(tab, mon)).forEach(([id, p]) => { if (p.yr) out[id] = p; })); return out; }
+function addYear(tab, ids, date, from, per, memo) {
+  const id = 'y' + uid();
+  S.entries.push({ id, tab, type: 'in', date, title: `${TAB[tab].name} 1년치 납부`, amount: per * ids.length, who: [...ids], memo, yr: { from, per } });
+  yearMonths(from).forEach(mon => { const set = S.paid[tab][mon] ||= {}; ids.forEach(m => { if (!set[m]) set[m] = { date: mon + '-01', amt: 0, yr: id }; }); });
+}
+function dropYear(e, only) { // only: 그 사람만 취소
+  Object.values(S.paid[e.tab]).forEach(set => Object.keys(set).forEach(m => { if (set[m].yr === e.id && (!only || m === only)) delete set[m]; }));
+  if (only) { e.who = e.who.filter(m => m !== only); e.amount = e.yr.per * e.who.length; }
+  if (!only || !e.who.length) S.entries = S.entries.filter(x => x.id !== e.id);
 }
 function feeHint(tab) {
   const s = S.settings[tab], gf = Object.entries(s.groupFee || {}).filter(([g, v]) => v > 0 && TAB[tab].groups.includes(g));
@@ -491,7 +506,7 @@ function tabView() {
     const ms = byName(S.members.filter(m => m.group === g)); if (!ms.length) return '';
     const n = ms.filter(m => ps[m.id]).length;
     return `<div class="grp">${t.groups.length > 1 ? `<div class="gh"><span>${g}</span><i>${n}/${ms.length}</i></div>` : ''}<div class="chips">
-      ${ms.map(m => `<button class="chip ${ps[m.id] ? 'on' : ''}" style="--tc:${t.tc}" data-pay="${m.id}">${ps[m.id] ? '✓ ' : ''}${esc(m.name)}${ps[m.id] ? `<small class="cd">${md(ps[m.id].date)}</small>` : ''}</button>`).join('')}</div></div>`;
+      ${ms.map(m => `<button class="chip ${ps[m.id] ? 'on' : ''}" style="--tc:${t.tc}" data-pay="${m.id}">${ps[m.id] ? '✓ ' : ''}${esc(m.name)}${ps[m.id] ? `<small class="cd">${ps[m.id].yr ? '1년' : md(ps[m.id].date)}</small>` : ''}</button>`).join('')}</div></div>`;
   }).join('');
   const hint = feeHint(t.key);
   return `${header()}<div class="fade">
@@ -627,6 +642,7 @@ $('#dim').onclick = closeSheet;
 function paySheet(id) {
   const t = TAB[ui.tab], m = S.members.find(x => x.id === id); if (!m) return;
   const cur = findPaid(t.key, id);
+  if (cur?.yr) { const y = S.entries.find(x => x.id === cur.yr); if (y) return yearSheet(y, id); }
   openSheet(`<h2>${t.emoji} ${esc(m.name)} · ${t.name}</h2>
     ${cur ? `<div class="note" style="margin-top:-6px">${md(cur.date)}에 ${won(cur.amt)}원 납부됨</div>` : ''}
     <div class="fld"><label>납부날짜</label><input type="date" id="pDate" value="${cur ? cur.date : defDate()}"></div>
@@ -653,6 +669,32 @@ function paySheet(id) {
   };
 }
 
+function yearSheet(e, only) {
+  const t = TAB[e.tab], names = e.who.map(nameOf).filter(Boolean);
+  if (e.who.length < 2) only = null;
+  openSheet(`<h2>${t.emoji} ${t.name} 1년치 납부</h2>
+    <div class="note" style="margin-top:-6px">${yearLabel(e.yr.from)}<br>${esc(names.join(', '))}</div>
+    <div class="fld"><label>받은 날짜</label><input type="date" id="yDate" value="${e.date}"></div>
+    <div class="fld"><label>1인 금액 (원)</label><input id="yAmt" inputmode="numeric" value="${won(e.yr.per)}" placeholder="0"></div>
+    <div class="fld"><label>메모</label><input id="yMemo" value="${esc(e.memo || '')}" maxlength="40"></div>
+    <button class="btn" data-act="ySave">수정 저장</button>
+    ${only ? `<button class="btn ghost" data-act="yOne">${esc(nameOf(only))}님만 1년치 취소</button>` : ''}
+    <button class="btn ghost" data-act="yAll">1년치 납부 취소${names.length > 1 ? ` (${names.length}명 모두)` : ''}</button>`);
+  moneyInput($('#yAmt'));
+  const done = msg => { commit(); closeSheet(); const y = window.scrollY; render(); window.scrollTo(0, y); toast(msg); };
+  $('#sheet').onclick = async ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.act === 'ySave') {
+      const date = $('#yDate').value, per = amtOf($('#yAmt').value);
+      if (!date) return toast('날짜를 골라주세요');
+      if (per === '') return toast('금액을 넣어주세요');
+      e.date = date; e.yr.per = per; e.amount = per * e.who.length; e.memo = $('#yMemo').value.trim(); done('수정했어요');
+    }
+    if (b.dataset.act === 'yOne' && (await ask(`${nameOf(only)}님의 1년치 납부를 취소할까요?`, '취소하기'))) { dropYear(e, only); done('취소했어요'); }
+    if (b.dataset.act === 'yAll' && (await ask(`${whoLabel(e.who) || '이'} 1년치 납부를 취소할까요?`, '취소하기'))) { dropYear(e); done('취소했어요'); }
+  };
+}
+
 // ＋입력: 수입 = 회비 납부(이름 선택), 지출 = 내용·금액·구역원
 function entrySheet(entry) {
   const editing = !!entry;
@@ -660,15 +702,17 @@ function entrySheet(entry) {
   e.who = [...(e.who || [])];
   const payIds = new Set();
   let payAmt = '', payZero = false, payMemo = '', inMode = 'pay';
+  let payYear = false, yFrom = '', yAmt = '', yTouched = false;
   e.memo = e.memo || '';
   const picker = (list, sel, attr, disabledSet) => `<div class="who">${GROUPS.map(g => { const ms = byName(list.filter(m => m.group === g)); return ms.length ? `<div class="grp"><div class="gh"><span>${g}</span></div><div class="chips">${ms.map(m => {
-      if (disabledSet && disabledSet[m.id]) return `<span class="chip done">✓ ${esc(m.name)}<small class="cd">${md(disabledSet[m.id].date)}</small></span>`;
+      if (disabledSet && disabledSet[m.id]) return `<span class="chip done">✓ ${esc(m.name)}<small class="cd">${disabledSet[m.id].yr ? '1년' : md(disabledSet[m.id].date)}</small></span>`;
       return `<button class="chip ${sel.has(m.id) ? 'on' : ''}" ${attr}="${m.id}">${sel.has(m.id) ? '✓ ' : ''}${esc(m.name)}</button>`; }).join('')}</div></div>` : ''; }).join('')}</div>`;
   const keep = () => {
     if ($('#eDate')) e.date = $('#eDate').value;
     if ($('#eTitle')) e.title = $('#eTitle').value;
     if ($('#eAmt')) e.amount = num($('#eAmt').value) || '';
     if ($('#payAmt')) payAmt = amtOf($('#payAmt').value);
+    if ($('#yearAmt')) yAmt = amtOf($('#yearAmt').value);
     if ($('#payMemo')) payMemo = $('#payMemo').value;
     if ($('#eMemo')) e.memo = $('#eMemo').value;
   };
@@ -677,17 +721,23 @@ function entrySheet(entry) {
     const y = firstDraw ? 0 : $('#sheet').scrollTop; firstDraw = false;
     let body = '';
     if (e.type === 'in' && !editing && inMode === 'pay') {
-      const mon = (e.date || defDate()).slice(0, 7), done = paidSet(e.tab, mon);
+      const from = yFrom || defYearFrom(e.date || defDate());
+      const mon = (e.date || defDate()).slice(0, 7), done = payYear ? yearTaken(e.tab, from) : paidSet(e.tab, mon);
+      [...payIds].forEach(id => { if (done[id]) payIds.delete(id); });
       const sel = [...payIds].map(id => S.members.find(m => m.id === id)).filter(Boolean);
-      const needAmt = !payZero && sel.some(m => !feeFor(e.tab, m));
-      const total = payZero ? 0 : sel.reduce((a, m) => a + (feeFor(e.tab, m) || payAmt || 0), 0);
+      const needAmt = !payZero && !payYear && sel.some(m => !feeFor(e.tab, m));
+      if (payYear && !yTouched) { const fees = [...new Set(sel.map(m => feeFor(e.tab, m)))]; yAmt = fees.length === 1 && fees[0] ? fees[0] * 12 : ''; }
+      const y0 = Number((e.date || defDate()).slice(0, 4));
+      const total = payYear ? (yAmt || 0) * sel.length : payZero ? 0 : sel.reduce((a, m) => a + (feeFor(e.tab, m) || payAmt || 0), 0);
       body = `<div class="fld"><label>납부날짜</label><input type="date" id="eDate" value="${e.date}"></div>
+        <div class="quick"><button class="zero ${payZero ? 'on' : ''}" data-act="zero">${payZero ? '☑' : '☐'} 0원으로 체크</button><button class="zero ${payYear ? 'on' : ''}" data-act="year">${payYear ? '☑' : '☐'} 1년치 납부</button></div>
+        ${payYear ? `<div class="fld"><label>기간</label><select id="yearFrom">${Array.from({ length: 24 }, (_, i) => shiftMonth(y0 + '-01', i)).map(m => `<option value="${m}" ${m === from ? 'selected' : ''}>${yearLabel(m)}</option>`).join('')}</select></div>` : ''}
         <div class="fld"><label>납부한 사람 선택 · ${sel.length}명</label></div>
         ${picker(tabMembers(e.tab), payIds, 'data-payid', done)}
-        <div class="quick"><button class="zero ${payZero ? 'on' : ''}" data-act="zero">${payZero ? '☑' : '☐'} 0원으로 체크</button></div>
+        ${payYear ? `<div class="fld"><label>1인 1년치 금액 (원)</label><input id="yearAmt" inputmode="numeric" value="${yAmt === '' ? '' : won(yAmt)}" placeholder="0"></div>` : ''}
         ${needAmt ? `<div class="fld"><label>1인 금액 (원) · 설정에 금액이 없는 회</label><input id="payAmt" inputmode="numeric" value="${payAmt === '' ? '' : won(payAmt)}" placeholder="0"></div>` : ''}
         <div class="fld"><label>메모 (앱에서만 보여요 · 공유에는 안 나가요)</label><input id="payMemo" value="${esc(payMemo)}" placeholder="예) 현금으로 받음" maxlength="40"></div>
-        <div class="note" style="text-align:right;font-size:12.5px;color:var(--in)">합계 +${won(total)}원</div>
+        <div class="note" style="text-align:right;font-size:12.5px;color:var(--in)">합계 +<span id="paySum">${won(total)}</span>원</div>
         <button class="btn" data-act="savePay">납부 저장</button>`;
     } else {
       body = `<div class="fld"><label>날짜</label><input type="date" id="eDate" value="${e.date}"></div>
@@ -708,6 +758,8 @@ function entrySheet(entry) {
     $('#sheet').scrollTop = y;
     if ($('#eAmt')) moneyInput($('#eAmt'));
     if ($('#payAmt')) { moneyInput($('#payAmt')); $('#payAmt').addEventListener('change', () => { keep(); draw(); }); }
+    if ($('#yearAmt')) { moneyInput($('#yearAmt')); $('#yearAmt').addEventListener('input', () => { yTouched = true; $('#paySum').textContent = won(num($('#yearAmt').value) * payIds.size); }); }
+    if ($('#yearFrom')) $('#yearFrom').addEventListener('change', () => { keep(); yFrom = $('#yearFrom').value; draw(); });
     if ($('#eDate') && e.type === 'in' && inMode === 'pay' && !editing) $('#eDate').addEventListener('change', () => { keep(); payIds.clear(); draw(); });
   };
   draw();
@@ -719,12 +771,20 @@ function entrySheet(entry) {
     else if (b.dataset.q) { $('#eTitle').value = b.dataset.q; }
     else if (b.dataset.who) { keep(); const id = b.dataset.who; e.who = e.who.includes(id) ? e.who.filter(x => x !== id) : [...e.who, id]; draw(); }
     else if (b.dataset.payid) { keep(); const id = b.dataset.payid; payIds.has(id) ? payIds.delete(id) : payIds.add(id); draw(); }
-    else if (b.dataset.act === 'zero') { keep(); payZero = !payZero; draw(); }
+    else if (b.dataset.act === 'zero') { keep(); payZero = !payZero; payYear = false; draw(); }
+    else if (b.dataset.act === 'year') { keep(); payYear = !payYear; payZero = false; draw(); }
     else if (b.dataset.act === 'savePay') {
       keep();
       if (!e.date) return toast('날짜를 골라주세요');
       if (!payIds.size) return toast('납부한 사람을 골라주세요');
       const sel = [...payIds].map(id => S.members.find(m => m.id === id)).filter(Boolean);
+      if (payYear) {
+        if (yAmt === '') return toast('1년치 금액을 넣어주세요');
+        const from = yFrom || defYearFrom(e.date);
+        addYear(e.tab, sel.map(m => m.id), e.date, from, yAmt, payMemo.trim());
+        commit(); closeSheet(); ui.view = 'tab'; ui.tab = e.tab; ui.month = e.date.slice(0, 7); render();
+        return toast(`${whoLabel(sel.map(m => m.id))} 1년치 납부 저장`);
+      }
       if (!payZero && payAmt === '' && sel.some(m => !feeFor(e.tab, m))) return toast('1인 금액을 넣어주세요');
       const mon = e.date.slice(0, 7); S.paid[e.tab][mon] ||= {};
       sel.forEach(m => { const rec = { date: e.date, amt: payZero ? 0 : feeFor(e.tab, m) || payAmt }; if (payMemo.trim()) rec.memo = payMemo.trim(); S.paid[e.tab][mon][m.id] = rec; });
@@ -754,10 +814,11 @@ function reportData(dated = true) {
   const rows = [];
   const pays = paymentRows(k, mon);
   if (dated) pays.forEach(r => rows.push({ date: r.date, ord: 0, title: '구역회비 납부', inn: r.amt, out: 0, pay: true }));
-  S.entries.filter(e => e.tab === k && e.date.slice(0, 7) === mon).forEach(e =>
+  const ents = S.entries.filter(e => e.tab === k && e.date.slice(0, 7) === mon), yrs = ents.filter(e => e.yr);
+  ents.filter(e => dated || !e.yr).forEach(e =>
     rows.push({ date: e.date, ord: 1, title: e.title, inn: e.type === 'in' ? e.amount : 0, out: e.type === 'out' ? e.amount : 0 }));
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.ord - b.ord);
-  if (!dated) { const sum = pays.reduce((a, r) => a + r.amt, 0); if (pays.length) rows.unshift({ date: '', ord: -1, title: `${Number(mon.slice(5))}월 구역회비`, inn: sum, out: 0, pay: true }); }
+  if (!dated) { const sum = [...pays.map(r => r.amt), ...yrs.map(e => e.amount)].reduce((a, v) => a + v, 0); if (pays.length || yrs.length) rows.unshift({ date: '', ord: -1, title: `${Number(mon.slice(5))}월 구역회비`, inn: sum, out: 0, pay: true }); }
   let bal = s.carry;
   rows.forEach(r => { bal += r.inn - r.out; r.bal = bal; });
   return { mon, s, rows };
@@ -979,7 +1040,7 @@ $('#app').addEventListener('click', async ev => {
   else if (b.dataset.grpedit) groupSheet(b.dataset.grpedit);
   else if (b.dataset.act === 'addGroup') groupSheet(null);
   else if (b.dataset.copy) { const [k, id] = b.dataset.copy.split('|'); toast((await copyText(acctText(k, id))) ? '계좌를 복사했어요 · 카톡에 붙여넣기' : '복사가 안 돼요'); }
-  else if (b.dataset.edit) { const e = S.entries.find(x => x.id === b.dataset.edit); if (e) entrySheet({ ...e }); }
+  else if (b.dataset.edit) { const e = S.entries.find(x => x.id === b.dataset.edit); if (e) e.yr ? yearSheet(e) : entrySheet({ ...e }); }
   else if (b.dataset.act === 'prev') { ui.month = shiftMonth(ui.month, -1); render(); }
   else if (b.dataset.act === 'next') { ui.month = shiftMonth(ui.month, 1); render(); }
   else if (b.dataset.act === 'settings') settingsSheet();
