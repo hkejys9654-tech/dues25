@@ -172,6 +172,8 @@ input,select{font-family:inherit;color:var(--ink)}
 .slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:0;border-radius:14px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .slides::-webkit-scrollbar{display:none}
 .slide{flex:0 0 100%;scroll-snap-align:center;padding:0 2px}
+.slide .paper{width:100%;aspect-ratio:1240/1754;background:#fff;border-radius:12px;opacity:.7}
+.slide img{transition:opacity .15s;opacity:.35}.slide.ok img{opacity:1}
 .slide img{width:100%;display:block;border-radius:12px;box-shadow:0 3px 0 var(--line)}
 .tgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}
 .tsw{aspect-ratio:1;border-radius:18px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1.5px rgba(0,0,0,.07)}
@@ -220,7 +222,7 @@ input,select{font-family:inherit;color:var(--ink)}
 const DISTRICT = '25구역';
 const LS_KEY = 'dues25-state-v1';
 
-const GROUPS = ['봉사회', '어머니회', '청년회', '은장회'];
+const GROUPS = ['봉사회', '어머니회', '청년회', '대학부', '은장회'];
 const TABS = [
   { key: 'gu',   name: '구역회비',   emoji: '👨‍👩‍👧‍👦', bg: '#E3D8FB', tc: '#9B84E0', ink: '#4B3F7A', groups: GROUPS },
   { key: 'mom',  name: '어머니회비', emoji: '👩', bg: '#FBDCEA', tc: '#DB7FA8', ink: '#7A3F5C', groups: ['어머니회'] },
@@ -241,7 +243,7 @@ const ROSTER_2027 = {
 /* ================= 상태 ================= */
 function freshState() {
   const members = [];
-  GROUPS.forEach((g, gi) => ROSTER_2027[g].forEach((name, i) =>
+  Object.keys(ROSTER_2027).forEach((g, gi) => ROSTER_2027[g].forEach((name, i) => // 회가 늘어도 사람 번호는 그대로
     members.push({ id: `m${gi}${String(i).padStart(2, '0')}`, name, group: g })));
   return {
     v: 2, district: DISTRICT, members,
@@ -533,9 +535,9 @@ function rosterView() {
   <div class="add"><input id="newName" placeholder="이름 추가" maxlength="10"><select id="newGroup">${GROUPS.map(g => `<option>${g}</option>`).join('')}</select><button data-act="addMember">추가</button></div>
   ${GROUPS.map(g => { const ms = byName(S.members.filter(m => m.group === g)); return `
     <div class="sec" style="padding-top:4px">${g}<small>${ms.length}명</small></div>
-    <div class="box">${ms.map(m => `<div class="mrow"><div class="n">${esc(m.name)}</div>
+    ${!ms.length ? '' : `<div class="box">${ms.map(m => `<div class="mrow"><div class="n">${esc(m.name)}</div>
       <select data-move="${m.id}">${GROUPS.map(x => `<option ${x === g ? 'selected' : ''}>${x}</option>`).join('')}</select>
-      <button class="x" data-del="${m.id}">✕</button></div>`).join('') || '<div class="empty">명단이 없어요</div>'}</div>`; }).join('')}
+      <button class="x" data-del="${m.id}">✕</button></div>`).join('')}</div>`}`; }).join('')}
   </div>`;
 }
 function acctGroups() {
@@ -631,7 +633,7 @@ function closeSheet() { if (onSheetClose) { const f = onSheetClose; onSheetClose
   const start = y => { y0 = y; dy = 0; sh.style.transition = 'none'; };
   const move = y => { if (y0 === null) return; dy = Math.max(0, y - y0); sh.style.transform = `translate(-50%, ${dy}px)`; };
   const end = () => { if (y0 === null) return; y0 = null; sh.style.transition = ''; if (dy > 90) closeSheet(); else sh.style.transform = ''; };
-  sh.addEventListener('touchstart', ev => { if (ev.target.closest('.grabzone') || (ev.target.closest('h2') && sh.scrollTop === 0)) start(ev.touches[0].clientY); }, { passive: true });
+  sh.addEventListener('touchstart', ev => { y0 = null; if (ev.target.closest('.grabzone') || (ev.target.closest('h2') && sh.scrollTop === 0)) start(ev.touches[0].clientY); }, { passive: true });
   sh.addEventListener('touchmove', ev => { if (y0 !== null) { ev.preventDefault(); move(ev.touches[0].clientY); } }, { passive: false });
   sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
   sh.addEventListener('mousedown', ev => { if (ev.target.closest('.grabzone')) { start(ev.clientY); ev.preventDefault(); } });
@@ -867,10 +869,10 @@ function shareText(dated = true) {
 /* ---------- 공통 그리기 도구 (A4 1240×1754) ---------- */
 const RF = "Pretendard,'Noto Sans KR','Noto Sans CJK KR',sans-serif";
 const rfont = (size, bold) => `${bold ? 800 : 500} ${size}px ${RF}`;
-async function a4(titleText) {
-  try { await document.fonts.ready; } catch {}
+let a4cv = null; // 큰 그림판은 하나만 두고 다시 씀 (여러 개 쌓이면 아이폰이 멈춤)
+function a4(titleText) {
   const W = 1240, H = 1754, M = 80;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cv = a4cv ||= document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
   const [yy, mm] = ui.month.split('-').map(Number);
   c.textBaseline = 'middle';
@@ -939,9 +941,9 @@ function drawTable(c, { x0, x1, y0, y1, cols, rows, foot = [], maxFs = 28, fill 
   return y;
 }
 /* ---------- 1. 장부형: 날짜·내용·수입·지출·잔액 ---------- */
-async function drawLedger(dated) {
+function drawLedger(dated) {
   const { mon, s, rows } = reportData(dated);
-  const { cv, c, W, H, M, top } = await a4();
+  const { cv, c, W, H, M, top } = a4();
   drawTable(c, { x0: M, x1: W - M, y0: top, y1: H - 90,
     cols: [{ w: 200, head: '날짜' }, { w: 340, head: '내용', wrap: true, align: 'left' }, { w: 180, head: '수입', align: 'right' }, { w: 180, head: '지출', align: 'right' }, { w: 180, head: '잔액', align: 'right' }],
     rows: [['', '전월이월', '', '', won(s.carry)], ...rows.map(r => [kDate(r.date), r.title, r.inn || r.pay ? won(r.inn) : '', r.out ? won(r.out) : '', won(r.bal)])],
@@ -956,9 +958,9 @@ function splitRows(dated) {
 }
 const COLS3 = (h) => [{ w: 150, head: '날짜' }, { w: 290, head: '내용', wrap: true, align: 'left' }, { w: 170, head: h, align: 'right' }];
 /* ---------- 2. 위아래형: 위 수입, 아래 지출 ---------- */
-async function drawUpDown(dated) {
+function drawUpDown(dated) {
   const { s, ins, outs } = splitRows(dated);
-  const { cv, c, W, H, M, top } = await a4();
+  const { cv, c, W, H, M, top } = a4();
   const mid = top + (H - 90 - top) / 2;
   const lab = (t, y) => { c.font = rfont(38, true); c.fillStyle = '#111'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, M, y); };
   lab('수입', top + 26);
@@ -968,9 +970,9 @@ async function drawUpDown(dated) {
   return cv;
 }
 /* ---------- 3. 좌우형: 왼쪽 수입, 오른쪽 지출, 아래 합계·잔액 ---------- */
-async function drawLeftRight(dated) {
+function drawLeftRight(dated) {
   const { s, ins, outs } = splitRows(dated);
-  const { cv, c, W, H, M, top } = await a4();
+  const { cv, c, W, H, M, top } = a4();
   const gap = 24, half = (W - M * 2 - gap) / 2, bottomBox = 178, yEnd = H - 90 - bottomBox;
   const lab = (t, x) => { c.font = rfont(38, true); c.fillStyle = '#111'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, x, top + 26); };
   const cols = h => [{ w: 120, head: '날짜' }, { w: 220, head: '내용', wrap: true, align: 'left' }, { w: 150, head: h, align: 'right' }];
@@ -984,55 +986,84 @@ async function drawLeftRight(dated) {
   return cv;
 }
 const FORMATS = [{ name: '장부형', draw: drawLedger }, { name: '위아래형', draw: drawUpDown }, { name: '좌우형', draw: drawLeftRight }];
-async function shareSheet() {
+/* 이미지 만들기: 한 번에 하나씩, 한 번 만든 건 장부가 바뀔 때까지 다시 씀 */
+const repCache = new Map();
+let repVer = null, repChain = Promise.resolve(), repRun = 0, repFonts = null;
+function repKey(i) {
+  if (repVer !== S.updatedAtMs) { repCache.clear(); repVer = S.updatedAtMs; }
+  return [ui.month, repTab().key, S.shareOpt.dated, i].join('|');
+}
+function makeReport(i, run) {
+  const job = repChain.then(async () => {
+    repFonts ||= Promise.race([Promise.all([500, 800].map(w => document.fonts.load(`${w} 30px Pretendard`, '회계'))).catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
+    await repFonts;
+    await new Promise(r => setTimeout(r, 0)); // 누름·스크롤이 먼저 반응하게 틈을 줌
+    if (run !== repRun) return null;
+    const key = repKey(i); if (repCache.has(key)) return repCache.get(key);
+    const name = `${DISTRICT}_${ui.month}_${repTab().name}_회계보고_${FORMATS[i].name}.png`;
+    const cv = FORMATS[i].draw(S.shareOpt.dated);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('image');
+    const url = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); });
+    const out = { file: new File([blob], name, { type: 'image/png' }), url };
+    if (repVer === S.updatedAtMs) { repCache.set(key, out); if (repCache.size > 12) repCache.delete(repCache.keys().next().value); }
+    return out;
+  });
+  repChain = job.catch(() => {});
+  return job;
+}
+function shareSheet() {
   S.shareOpt ||= { dated: true, fmt: 0 };
   const o = S.shareOpt;
   if (ui.view === 'tab') o.tab = ui.tab; // 회비 탭에서 누르면 그 회비로
-  let canv = [], files = [], seq = 0, busy = false, first = true;
-  const build = async () => {
-    const my = ++seq; busy = true;
-    const keepX = !first && $('#fmtSlides') ? $('#fmtSlides').scrollLeft : null; first = false; // 지난번에 닫은 창의 흔적은 무시
-    if (keepX === null) openSheet(`<h2>📤 ${monthLabel(ui.month)} ${repTab().name} 회계보고</h2><div class="empty">만드는 중…</div>`);
-    const cs = await Promise.all(FORMATS.map(f => f.draw(o.dated)));
-    if (my !== seq) return;
-    canv = cs;
-    const urls = canv.map(cv => cv.toDataURL('image/png'));
-    // 공유용 파일을 미리 만들어 둠 (아이폰은 버튼을 누른 직후 바로 공유를 불러야 해서)
-    const fl = await Promise.all(canv.map((cv, i) => new Promise(r => cv.toBlob(bl => r(new File([bl], `${DISTRICT}_${ui.month}_${repTab().name}_회계보고_${FORMATS[i].name}.png`, { type: 'image/png' })), 'image/png'))));
-    if (my !== seq) return;
-    files = fl; busy = false;
-    if (!$('#sheet').classList.contains('show')) return; // 만드는 사이 창을 닫았으면 다시 열지 않음
-    openSheet(`<h2>📤 ${monthLabel(ui.month)} ${repTab().name} 회계보고</h2>
+  if (!FORMATS[o.fmt]) o.fmt = 0;
+  let ready = [];
+  openSheet(`<div id="shareTop"></div>
+      <div class="slides" id="fmtSlides">${FORMATS.map((f, i) => `<div class="slide" data-slide="${i}"><div class="paper"></div></div>`).join('')}</div>
+      <button class="btn" data-act="imgShare" style="margin-top:12px">이미지로 공유하기</button>
+      <div class="note" style="text-align:center">바로 공유가 안 되면 이미지를 길게 눌러 저장하세요</div>
+      <button class="btn soft" data-act="txtCopy">글로 복사하기</button>`);
+  const box = $('#fmtSlides'), alive = () => box.isConnected && $('#sheet').classList.contains('show');
+  const top = () => { $('#shareTop').innerHTML = `<h2>📤 ${monthLabel(ui.month)} ${repTab().name} 회계보고</h2>
       <div class="reptabs">${TABS.map(t => `<button class="opt ${t === repTab() ? 'on' : ''}" data-rep="${t.key}">${t === repTab() ? '☑' : '☐'} ${t.name}</button>`).join('')}</div>
       <div class="optrow"><span>${repTab().name} 수입</span>
         <button class="opt ${o.dated ? 'on' : ''}" data-dated="1">${o.dated ? '☑' : '☐'} 날짜 포함</button>
         <button class="opt ${!o.dated ? 'on' : ''}" data-dated="0">${!o.dated ? '☑' : '☐'} 날짜 미포함</button></div>
-      <div class="fmtname">${FORMATS.map((f, i) => `<button class="${i === o.fmt ? 'on' : ''}" data-fmt="${i}">${f.name}</button>`).join('')}</div>
-      <div class="slides" id="fmtSlides">${urls.map((u, i) => `<div class="slide"><img src="${u}" alt="${FORMATS[i].name}"></div>`).join('')}</div>
-      <button class="btn" data-act="imgShare" style="margin-top:12px">이미지로 공유하기</button>
-      <div class="note" style="text-align:center">바로 공유가 안 되면 이미지를 길게 눌러 저장하세요</div>
-      <button class="btn soft" data-act="txtCopy">글로 복사하기</button>`);
-    const sl = $('#fmtSlides');
-    sl.scrollLeft = keepX !== null ? keepX : sl.clientWidth * o.fmt;
-    sl.addEventListener('scroll', () => {
-      const i = Math.round(sl.scrollLeft / sl.clientWidth);
-      if (i !== o.fmt && FORMATS[i]) { o.fmt = i; document.querySelectorAll('.fmtname button').forEach((b, j) => b.classList.toggle('on', j === i)); saveLocal(); }
-    }, { passive: true });
+      <div class="fmtname">${FORMATS.map((f, i) => `<button class="${i === o.fmt ? 'on' : ''}" data-fmt="${i}">${f.name}</button>`).join('')}</div>`; };
+  const build = async () => {
+    const run = ++repRun; ready = []; top(); 
+    const order = [o.fmt, ...FORMATS.map((_, i) => i).filter(i => i !== o.fmt)]; // 보고 있는 양식부터
+    for (const i of order) {
+      try {
+        const r = repCache.get(repKey(i)) || await makeReport(i, run);
+        if (run !== repRun || !alive() || !r) return;
+        ready[i] = r.file;
+        const sl = box.querySelector(`[data-slide="${i}"]`); let im = sl.querySelector('img');
+        if (!im) { sl.innerHTML = '<img alt="">'; im = sl.firstChild; }
+        im.alt = FORMATS[i].name; im.src = r.url; sl.classList.add('ok');
+      } catch (err) { console.warn(err); if (run === repRun && alive()) toast('이미지를 만들지 못했어요. 다시 눌러주세요'); return; }
+    }
   };
-  await build();
+  const build2 = () => { box.querySelectorAll('.slide').forEach(x => x.classList.remove('ok')); return build(); };
+  const markFmt = () => document.querySelectorAll('.fmtname button').forEach((x, j) => x.classList.toggle('on', j === o.fmt));
+  build();
+  box.scrollLeft = box.clientWidth * o.fmt;
+  box.addEventListener('scroll', () => {
+    const i = Math.round(box.scrollLeft / (box.clientWidth || 1));
+    if (i !== o.fmt && FORMATS[i]) { o.fmt = i; markFmt(); saveLocal(); }
+  }, { passive: true });
   $('#sheet').onclick = async ev => {
     const b = ev.target.closest('button'); if (!b) return;
-    if (b.dataset.rep) { if (b.dataset.rep !== repTab().key) { o.tab = b.dataset.rep; saveLocal(); await build(); } return; }
-    if (b.dataset.dated) { const v = b.dataset.dated === '1'; if (v !== o.dated) { o.dated = v; saveLocal(); await build(); } return; }
-    if (b.dataset.fmt) { o.fmt = Number(b.dataset.fmt); saveLocal(); const sl = $('#fmtSlides'); sl.scrollTo({ left: sl.clientWidth * o.fmt, behavior: 'smooth' }); document.querySelectorAll('.fmtname button').forEach((x, j) => x.classList.toggle('on', j === o.fmt)); return; }
-    if (busy) return;
+    if (b.dataset.rep) { if (b.dataset.rep !== repTab().key) { o.tab = b.dataset.rep; saveLocal(); build2(); } return; }
+    if (b.dataset.dated) { const v = b.dataset.dated === '1'; if (v !== o.dated) { o.dated = v; saveLocal(); build2(); } return; }
+    if (b.dataset.fmt) { o.fmt = Number(b.dataset.fmt); saveLocal(); box.scrollTo({ left: box.clientWidth * o.fmt, behavior: 'smooth' }); markFmt(); return; }
     if (b.dataset.act === 'imgShare') {
-      const cv = canv[o.fmt], file = files[o.fmt];
+      const file = ready[o.fmt]; if (!file) return toast('이미지를 만드는 중이에요');
       let ok = false;
       try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); ok = true; } }
       catch (err) { if (err && err.name === 'AbortError') ok = true; }
       if (!ok) {
-        try { const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); } catch {}
+        try { const im = box.querySelector(`[data-slide="${o.fmt}"] img`), a = document.createElement('a'); a.href = im.src; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); } catch {}
         toast('이미지를 길게 눌러 저장해주세요');
       }
     }
