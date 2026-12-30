@@ -945,7 +945,10 @@ function drawTable(c, { x0, x1, y0, y1, cols, rows, foot = [], maxFs = 28, fill 
   const hline = (y, w, color) => { c.fillStyle = color; c.fillRect(x0, y - w / 2, x1 - x0, w); };
   let y = y0;
   if (bg) { c.fillStyle = bg; c.fillRect(x0, y0, x1 - x0, headH + heights.reduce((a, h) => a + h, 0)); }
-  cols.forEach((k, i) => cell(spaced(k.head), i, y + headH / 2, true, fs, 'center'));
+  cols.forEach((k, i) => {
+    if (k.mark) { c.font = rfont(fs, true); const w = c.measureText(spaced(k.head)).width + fs * 0.8, h = fs * 1.4; c.fillStyle = k.mark; c.fillRect((X[i] + X[i + 1] - w) / 2, y + headH / 2 - h / 2 - 1, w, h); }
+    cell(spaced(k.head), i, y + headH / 2, true, fs, 'center');
+  });
   y += headH; c.fillStyle = '#111'; c.fillRect(x0, y - 6, x1 - x0, 2); c.fillRect(x0, y, x1 - x0, 2);
   const footH = base * foot.length;
   rows.forEach((r, ri) => {
@@ -975,7 +978,7 @@ function drawLedger(dated) {
   const { mon, s, rows } = reportData(dated);
   const { cv, c, W, H, M, top } = a4();
   drawTable(c, { x0: M, x1: W - M, y0: top, y1: H - 90,
-    cols: [{ w: 200, head: '날짜' }, { w: 340, head: '내용', wrap: true, align: 'left' }, { w: 180, head: '수입', align: 'right' }, { w: 180, head: '지출', align: 'right' }, { w: 180, head: '잔액', align: 'right' }],
+    cols: [{ w: 200, head: '날짜' }, { w: 340, head: '내용', wrap: true, align: 'left' }, { w: 180, head: '수입', align: 'right', mark: LABEL_BG['수입'] }, { w: 180, head: '지출', align: 'right', mark: LABEL_BG['지출'] }, { w: 180, head: '잔액', align: 'right' }],
     rows: [['', '전월이월', '', '', won(s.carry)], ...rows.map(r => [kDate(r.date), r.title, r.inn || r.pay ? won(r.inn) : '', r.out ? won(r.out) : '', won(r.bal)])], note: noteLines(),
     foot: [['', '합 계', won(s.inn), won(s.out), ''], ['', '이달 잔액', '', '', won(s.bal)]] });
   return cv;
@@ -987,7 +990,7 @@ function splitRows(dated) {
   return { s, ins, outs };
 }
 const COLS3 = (h) => [{ w: 150, head: '날짜' }, { w: 290, head: '내용', wrap: true, align: 'left' }, { w: 170, head: h, align: 'right' }];
-// 표 위의 '수입'·'지출' 큰 글씨: 글자는 검정, 바탕만 색
+// '수입'·'지출' 글씨: 글자는 검정, 바탕만 색
 const LABEL_BG = { '수입': '#A5E0C3', '지출': '#FFBDB3' };
 function drawLabel(c, t, x, y) {
   c.font = rfont(38, true); const w = c.measureText(t).width + 40;
