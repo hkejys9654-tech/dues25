@@ -871,9 +871,9 @@ function reportData(dated = true) {
 // 비고 탭의 이번 달 내역 → 표 맨 아래 합친 칸에 한 줄씩 (합계에는 안 들어감)
 function noteLines() {
   return S.entries.filter(e => e.tab === 'note' && e.date.slice(0, 7) === ui.month).sort((a, b) => a.date.localeCompare(b.date))
-    .map(e => [`${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8, 10))}`, e.title + (e.memo && e.ms ? ` (${e.memo})` : ''), e.amount ? `${e.type === 'in' ? '수입' : '지출'} ${won(e.amount)}원` : ''].filter(Boolean).join('  '));
+    .map(e => [kDate(e.date), e.title + (e.memo && e.ms ? ` (${e.memo})` : ''), e.amount ? `${e.type === 'in' ? '수입' : '지출'} ${won(e.amount)}원` : ''].filter(Boolean).join('  '));
 }
-const kDate = d => d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : '';
+const kDate = d => d ? `${d.slice(5, 7)}/${d.slice(8, 10)}` : ''; // 공유표 날짜: 01/05
 function shareText(dated = true) {
   const { mon, s, rows } = reportData(dated);
   let out = `${DISTRICT} ${monthLabel(mon)} ${repTab().name} 회계보고 (단위: 원)\n\n전월이월 ${won(s.carry)}\n`;
