@@ -987,12 +987,19 @@ function splitRows(dated) {
   return { s, ins, outs };
 }
 const COLS3 = (h) => [{ w: 150, head: '날짜' }, { w: 290, head: '내용', wrap: true, align: 'left' }, { w: 170, head: h, align: 'right' }];
+// 표 위의 '수입'·'지출' 큰 글씨: 글자는 검정, 바탕만 색
+const LABEL_BG = { '수입': '#A5E0C3', '지출': '#FFBDB3' };
+function drawLabel(c, t, x, y) {
+  c.font = rfont(38, true); const w = c.measureText(t).width + 40;
+  c.fillStyle = LABEL_BG[t]; c.fillRect(x, y - 26, w, 52);
+  c.fillStyle = '#111'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x + w / 2, y + 1);
+}
 /* ---------- 2. 위아래형: 위 수입, 아래 지출 ---------- */
 function drawUpDown(dated) {
   const { s, ins, outs } = splitRows(dated);
   const { cv, c, W, H, M, top } = a4();
   const mid = top + (H - 90 - top) / 2;
-  const lab = (t, y) => { c.font = rfont(38, true); c.fillStyle = '#111'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, M, y); };
+  const lab = (t, y) => drawLabel(c, t, M, y);
   lab('수입', top + 26);
   drawTable(c, { x0: M, x1: W - M, y0: top + 60, y1: mid - 24, cols: COLS3('금액'), rows: ins, foot: [['', '합 계', won(s.inn)]] });
   lab('지출', mid + 26);
@@ -1006,7 +1013,7 @@ function drawLeftRight(dated) {
   const gap = 24, half = (W - M * 2 - gap) / 2, bottomBox = 178, note = noteLines();
   const lw = half * 120 / 490; let nfs = 24; while (note.length && nfs > 11 && noteNeed(c, note, W - M * 2, lw, nfs) > 460) nfs--;
   const noteH = note.length ? Math.max(106, noteNeed(c, note, W - M * 2, lw, nfs)) : 0, yEnd = H - 90 - bottomBox - noteH;
-  const lab = (t, x) => { c.font = rfont(38, true); c.fillStyle = '#111'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, x, top + 26); };
+  const lab = (t, x) => drawLabel(c, t, x, top + 26);
   const cols = h => [{ w: 120, head: '날짜' }, { w: 220, head: '내용', wrap: true, align: 'left' }, { w: 150, head: h, align: 'right' }];
   lab('수입', M); lab('지출', M + half + gap);
   drawTable(c, { x0: M, x1: M + half, y0: top + 60, y1: yEnd, cols: cols('금액'), rows: ins, foot: [['', '합 계', won(s.inn)]], maxFs: 24 });
