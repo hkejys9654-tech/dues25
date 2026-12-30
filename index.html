@@ -869,9 +869,9 @@ function reportData(dated = true) {
   return { mon, s, rows };
 }
 // 비고 탭의 이번 달 내역 → 표 맨 아래 합친 칸에 한 줄씩 (합계에는 안 들어감)
-function noteLines(dated = true) {
+function noteLines() {
   return S.entries.filter(e => e.tab === 'note' && e.date.slice(0, 7) === ui.month).sort((a, b) => a.date.localeCompare(b.date))
-    .map(e => [dated ? kDate(e.date) : '', e.title + (e.memo && e.ms ? ` (${e.memo})` : ''), e.amount ? `${e.type === 'in' ? '수입' : '지출'} ${won(e.amount)}원` : ''].filter(Boolean).join('  '));
+    .map(e => [`${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8, 10))}`, e.title + (e.memo && e.ms ? ` (${e.memo})` : ''), e.amount ? `${e.type === 'in' ? '수입' : '지출'} ${won(e.amount)}원` : ''].filter(Boolean).join('  '));
 }
 const kDate = d => d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : '';
 function shareText(dated = true) {
@@ -879,7 +879,7 @@ function shareText(dated = true) {
   let out = `${DISTRICT} ${monthLabel(mon)} ${repTab().name} 회계보고 (단위: 원)\n\n전월이월 ${won(s.carry)}\n`;
   rows.forEach(r => out += `${r.date ? kDate(r.date) + ' ' : ''}${r.title} ${r.inn || r.pay ? '수입 ' + won(r.inn) : '지출 ' + won(r.out)} (잔액 ${won(r.bal)})\n`);
   out += `\n수입 합계 ${won(s.inn)} / 지출 합계 ${won(s.out)}\n이달 잔액 ${won(s.bal)}`;
-  const notes = noteLines(dated); if (notes.length) out += `\n\n비고\n${notes.join('\n')}`;
+  const notes = noteLines(); if (notes.length) out += `\n\n비고\n${notes.join('\n')}`;
   return out;
 }
 /* ---------- 공통 그리기 도구 (A4 1240×1754) ---------- */
@@ -912,15 +912,16 @@ function wrapText(c, str, max, fs) {
 // 표 하나: x0~x1, y0~y1 칸 안에 꽉 차게. cols=[{w, head, align, wrap}], rows=[[...]], foot=[[...]] (굵게, 맨 아래)
 const IVORY = '#FFF8E6';
 const spaced = t => (t && t.length === 2 ? t.split('').join(' ') : t);
-// 비고 칸: 왼쪽에 '비 고', 오른쪽에 내용. 높이는 noteWrap으로 미리 잰다
-const noteWrap = (c, note, w, fs) => note.flatMap(t => wrapText(c, t, w - 24 - fs * 3.4, fs));
-function drawNote(c, note, x0, x1, y, h, fs) {
-  const L = noteWrap(c, note, x1 - x0, fs), lh = Math.round(fs * 1.45), t0 = y + h / 2 - (L.length - 1) * lh / 2;
-  c.fillStyle = '#111'; c.textAlign = 'left'; c.textBaseline = 'middle';
-  c.font = rfont(fs, true); c.fillText('비 고', x0 + 12, t0);
-  c.font = rfont(fs); L.forEach((l, j) => c.fillText(l, x0 + 12 + fs * 3.4, t0 + j * lh));
+// 비고 칸: 왼쪽(너비 lw) 가운데에 '비 고', 칸막이, 오른쪽에 내용. 높이는 noteNeed로 미리 잰다
+const noteWrap = (c, note, w, lw, fs) => note.flatMap(t => wrapText(c, t, w - lw - 24, fs));
+const noteNeed = (c, note, w, lw, fs) => noteWrap(c, note, w, lw, fs).length * Math.round(fs * 1.45) + Math.round(fs * 0.9);
+function drawNote(c, note, x0, x1, lw, y, h, fs) {
+  const L = noteWrap(c, note, x1 - x0, lw, fs), lh = Math.round(fs * 1.45), mid = y + h / 2, t0 = mid - (L.length - 1) * lh / 2;
+  c.fillStyle = '#111'; c.textBaseline = 'middle';
+  c.textAlign = 'center'; c.font = rfont(fs, true); c.fillText('비 고', x0 + lw / 2, mid);
+  c.textAlign = 'left'; c.font = rfont(fs); L.forEach((l, k) => c.fillText(l, x0 + lw + 12, t0 + k * lh));
+  c.fillStyle = '#777'; c.fillRect(x0 + lw - 1, y, 2, h);
 }
-const noteNeed = (c, note, w, fs) => noteWrap(c, note, w, fs).length * Math.round(fs * 1.45) + Math.round(fs * 0.9);
 function drawTable(c, { x0, x1, y0, y1, cols, rows, foot = [], maxFs = 28, fill = true, bg = null, note = [] }) {
   const PADX = 12, total = cols.reduce((a, k) => a + k.w, 0);
   const X = [x0]; cols.forEach(k => X.push(X[X.length - 1] + (x1 - x0) * k.w / total));
@@ -929,7 +930,7 @@ function drawTable(c, { x0, x1, y0, y1, cols, rows, foot = [], maxFs = 28, fill 
   for (; fs >= 11; fs--) {
     lh = Math.round(fs * 1.3); base = Math.round(fs * 2.2); headH = Math.round(fs * 2.1);
     heights = rows.map(r => Math.max(base, Math.max(...r.map((v, i) => cols[i].wrap ? wrapText(c, v, cw(i), fs).length : 1)) * lh + Math.round(fs * 0.9)));
-    if (headH + heights.reduce((a, h) => a + h, 0) + base * (foot.length + (fill && !note.length ? 1 : 0) + (note.length && !rows.length ? 1 : 0)) + (note.length ? Math.max(base * 2, noteNeed(c, note, x1 - x0, fs)) : 0) <= y1 - y0 || fs === 11) break;
+    if (headH + heights.reduce((a, h) => a + h, 0) + base * (foot.length + (fill && !note.length ? 1 : 0) + (note.length && !rows.length ? 1 : 0)) + (note.length ? Math.max(base * 2, noteNeed(c, note, x1 - x0, X[1] - x0, fs)) : 0) <= y1 - y0 || fs === 11) break;
   }
   // 같은 칸 숫자는 같은 크기로
   const colFs = cols.map((k, i) => { if (k.wrap) return fs; let z = fs; const vals = [...rows, ...foot].map(r => r[i]).filter(Boolean);
@@ -958,10 +959,10 @@ function drawTable(c, { x0, x1, y0, y1, cols, rows, foot = [], maxFs = 28, fill 
   if (!rows.length) { c.font = rfont(fs); c.fillStyle = '#777'; c.textAlign = 'center'; c.fillText('내역 없음', (x0 + x1) / 2, y + base / 2); y += base; hline(y, 2, '#999'); }
   const free = y1 - footH - y, fillN = fill ? Math.max(0, Math.floor(free / base)) : 0, fillH = fillN ? free / fillN : 0;
   // 비고가 있으면 맨 아래 빈 줄 두 개(길면 더)를 한 칸으로 합친다
-  const noteN = note.length ? Math.min(fillN, Math.max(2, Math.ceil(noteNeed(c, note, x1 - x0, fs) / (fillH || 1)))) : 0;
+  const noteN = note.length ? Math.min(fillN, Math.max(2, Math.ceil(noteNeed(c, note, x1 - x0, X[1] - x0, fs) / (fillH || 1)))) : 0;
   let noteY = 0, noteH = 0;
   for (let i = 0; i < fillN - noteN; i++) { y += fillH; hline(y, 2, '#999'); }
-  if (noteN) { noteY = y; noteH = noteN * fillH; drawNote(c, note, x0, x1, y, noteH, fs); y += noteH; }
+  if (noteN) { noteY = y; noteH = noteN * fillH; drawNote(c, note, x0, x1, X[1] - x0, y, noteH, fs); y += noteH; }
   if (fill && !fillN) y = y1 - footH;
   if (foot.length) hline(y, 3, '#111');
   foot.forEach(r => { c.fillStyle = IVORY; c.fillRect(x0, y + 1.5, x1 - x0, base - 1.5); r.forEach((v, i) => cell(v, i, y + base / 2, true, null, /^[\d,\-−]+$/.test(v) ? 'right' : 'center')); y += base; if (r !== foot[foot.length - 1]) hline(y, 2, '#999'); });
@@ -975,7 +976,7 @@ function drawLedger(dated) {
   const { cv, c, W, H, M, top } = a4();
   drawTable(c, { x0: M, x1: W - M, y0: top, y1: H - 90,
     cols: [{ w: 200, head: '날짜' }, { w: 340, head: '내용', wrap: true, align: 'left' }, { w: 180, head: '수입', align: 'right' }, { w: 180, head: '지출', align: 'right' }, { w: 180, head: '잔액', align: 'right' }],
-    rows: [['', '전월이월', '', '', won(s.carry)], ...rows.map(r => [kDate(r.date), r.title, r.inn || r.pay ? won(r.inn) : '', r.out ? won(r.out) : '', won(r.bal)])], note: noteLines(dated),
+    rows: [['', '전월이월', '', '', won(s.carry)], ...rows.map(r => [kDate(r.date), r.title, r.inn || r.pay ? won(r.inn) : '', r.out ? won(r.out) : '', won(r.bal)])], note: noteLines(),
     foot: [['', '합 계', won(s.inn), won(s.out), ''], ['', '이달 잔액', '', '', won(s.bal)]] });
   return cv;
 }
@@ -995,22 +996,22 @@ function drawUpDown(dated) {
   lab('수입', top + 26);
   drawTable(c, { x0: M, x1: W - M, y0: top + 60, y1: mid - 24, cols: COLS3('금액'), rows: ins, foot: [['', '합 계', won(s.inn)]] });
   lab('지출', mid + 26);
-  drawTable(c, { x0: M, x1: W - M, y0: mid + 60, y1: H - 90, cols: COLS3('금액'), rows: outs, note: noteLines(dated), foot: [['', '합 계', won(s.out)], ['', '전월이월', won(s.carry)], ['', '이달 잔액', won(s.bal)]] });
+  drawTable(c, { x0: M, x1: W - M, y0: mid + 60, y1: H - 90, cols: COLS3('금액'), rows: outs, note: noteLines(), foot: [['', '합 계', won(s.out)], ['', '전월이월', won(s.carry)], ['', '이달 잔액', won(s.bal)]] });
   return cv;
 }
 /* ---------- 3. 좌우형: 왼쪽 수입, 오른쪽 지출, 아래 합계·잔액 ---------- */
 function drawLeftRight(dated) {
   const { s, ins, outs } = splitRows(dated);
   const { cv, c, W, H, M, top } = a4();
-  const gap = 24, half = (W - M * 2 - gap) / 2, bottomBox = 178, note = noteLines(dated);
-  let nfs = 24; while (note.length && nfs > 11 && noteNeed(c, note, W - M * 2, nfs) > 460) nfs--;
-  const noteH = note.length ? Math.max(106, noteNeed(c, note, W - M * 2, nfs)) : 0, yEnd = H - 90 - bottomBox - noteH;
+  const gap = 24, half = (W - M * 2 - gap) / 2, bottomBox = 178, note = noteLines();
+  const lw = half * 120 / 490; let nfs = 24; while (note.length && nfs > 11 && noteNeed(c, note, W - M * 2, lw, nfs) > 460) nfs--;
+  const noteH = note.length ? Math.max(106, noteNeed(c, note, W - M * 2, lw, nfs)) : 0, yEnd = H - 90 - bottomBox - noteH;
   const lab = (t, x) => { c.font = rfont(38, true); c.fillStyle = '#111'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, x, top + 26); };
   const cols = h => [{ w: 120, head: '날짜' }, { w: 220, head: '내용', wrap: true, align: 'left' }, { w: 150, head: h, align: 'right' }];
   lab('수입', M); lab('지출', M + half + gap);
   drawTable(c, { x0: M, x1: M + half, y0: top + 60, y1: yEnd, cols: cols('금액'), rows: ins, foot: [['', '합 계', won(s.inn)]], maxFs: 24 });
   drawTable(c, { x0: M + half + gap, x1: W - M, y0: top + 60, y1: yEnd, cols: cols('금액'), rows: outs, foot: [['', '합 계', won(s.out)]], maxFs: 24 });
-  if (noteH) { drawNote(c, note, M, W - M, yEnd, noteH, nfs); c.fillStyle = '#111'; c.fillRect(M, yEnd - 3, W - M * 2, 6); c.fillRect(M, yEnd + noteH - 3, W - M * 2, 6); }
+  if (noteH) { drawNote(c, note, M, W - M, lw, yEnd, noteH, nfs); c.fillStyle = '#111'; c.fillRect(M, yEnd - 3, W - M * 2, 6); c.fillRect(M, yEnd + noteH - 3, W - M * 2, 6); }
   // 아래: 합계와 잔액
   drawTable(c, { x0: M, x1: W - M, y0: yEnd + noteH + 46, y1: H - 90,
     cols: [{ w: 1, head: '전월이월', align: 'right' }, { w: 1, head: '수입 합계', align: 'right' }, { w: 1, head: '지출 합계', align: 'right' }, { w: 1, head: '이달 잔액', align: 'right' }],
